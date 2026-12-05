@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>喝酒登记表</title>
+<style>
+  :root{
+    --bg:#f2f2f7;
+    --card:#ffffff;
+    --ink:#1c1c1e;
+    --muted:#8e8e93;
+    --wine:#b23a48;
+    --wine-soft:#f7e8ea;
+    --line:#e5e5ea;
+    --ok:#2f9e6b;
+    --logged-bg:#dbe9fa;
+  }
+  /* 跟随系统深色：Ace 6T 为 AMOLED，深色可降功耗并减少暗光刺激 */
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#101012;--card:#1c1c1f;--ink:#f2f2f5;--muted:#9a9aa1;
+      --wine:#e8798a;--wine-soft:#3a2328;--line:#34343a;--ok:#4cc08a;
+      --logged-bg:#23374f;
+    }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--ink);
+    -webkit-user-select:none;user-select:none;
+    touch-action:manipulation;overscroll-behavior-y:contain;
+    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  input,textarea,select{-webkit-user-select:text;user-select:text;}
+  .app{max-width:520px;margin:0 auto;padding:16px 14px calc(40px + env(safe-area-inset-bottom));}
+
+  .top{margin-bottom:14px;}
+  .top h1{font-size:22px;margin:0 0 2px;letter-spacing:.5px;}
+  .top h1 .bar{color:var(--wine);}
+  .top p{margin:0;font-size:13px;color:var(--muted);}
+
+  .stats{
+    display:flex;gap:10px;margin:14px 0;
+  }
+  .stat{
+    flex:1;background:var(--card);border-radius:14px;padding:12px 14px;
+    box-shadow:0 1px 3px rgba(0,0,0,.04);
+  }
+  .stat b{display:block;font-size:24px;line-height:1.1;color:var(--wine);font-weight:700;}
+  .stat small{font-size:12px;color:var(--muted);}
+
+  .cal{background:var(--card);border-radius:18px;padding:14px 12px 16px;box-shadow:0 1px 4px rgba(0,0,0,.05);}
+  .filters{display:flex;gap:12px;margin-bottom:12px;}
+  .filter{flex:1;min-width:0;}
+  .filter label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;}
+  .sel-wrap{position:relative;}
+  .sel-wrap::after{
+    content:'▾';position:absolute;right:12px;top:50%;transform:translateY(-50%);
+    font-size:12px;color:var(--muted);pointer-events:none;
+  }
+  .sel-wrap select{
+    width:100%;height:46px;appearance:none;-webkit-appearance:none;
+    border:1.5px solid var(--line);border-radius:12px;background:var(--card);
+    padding:0 34px 0 12px;font-size:16px;color:var(--ink);outline:none;cursor:pointer;
+  }
+  .sel-wrap select:focus{border-color:var(--wine);}
+
+  .week{display:grid;grid-template-columns:repeat(7,1fr);margin-bottom:4px;}
+  .week span{text-align:center;font-size:12px;color:var(--muted);padding:4px 0;}
+
+  .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;}
+  .cell{
+    position:relative;aspect-ratio:1/1;border-radius:12px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font-size:16px;cursor:pointer;transition:background .12s;
+  }
+  .cell:active{background:var(--bg);}
+  .cell.empty{cursor:default;}
+  .cell .num{line-height:1;}
+  .cell.drank .num{color:var(--wine);font-weight:700;}
+  .cell.logged .num{background:var(--logged-bg);border-radius:8px;padding:3px 7px;}
+  .cell.today{box-shadow:inset 0 0 0 1.6px var(--wine);}
+  .cell.other{opacity:.35;}
+  .dot{width:5px;height:5px;border-radius:50%;margin-top:4px;}
+  .dot.wine{background:var(--wine);}
+  .dot.gray{background:#c7c7cc;}
+
+  .legend{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-top:14px;font-size:12px;color:var(--muted);}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle;}
+  .legend .w{background:var(--wine);}
+  .legend .g{background:#c7c7cc;}
+  .legend .t{width:10px;height:10px;background:none;border:1.5px solid var(--wine);}
+
+  /* 当月饮酒统计 */
+  .stat-card{margin-top:14px;}
+  .stat-title{font-size:16px;font-weight:600;margin-bottom:10px;}
+  .total-line{
+    font-size:14px;color:var(--muted);
+    padding-bottom:12px;border-bottom:1px solid var(--line);
+  }
+  .total-line b{font-size:22px;color:var(--wine);margin:0 3px;}
+  .person-stats{margin-top:4px;}
+  .ps-item{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:11px 2px;border-bottom:1px solid var(--line);font-size:15px;
+  }
+  .ps-item:last-child{border-bottom:none;}
+  .ps-name{color:var(--ink);}
+  .ps-count{color:var(--wine);font-weight:700;}
+  .ps-count small{font-weight:400;color:var(--muted);margin-left:2px;}
+  .ps-empty{text-align:center;color:var(--muted);font-size:13px;padding:20px 8px;line-height:1.7;}
+
+  .hint{text-align:center;font-size:13px;color:var(--muted);margin-top:18px;line-height:1.6;}
+
+  /* 横屏（Ace 6T 横放时高度约 360–400px）：压缩纵向间距，抽屉近全高并可滚动 */
+  @media (orientation:landscape) and (max-height:500px){
+    .app{padding-top:8px;padding-bottom:16px;}
+    .top{margin-bottom:8px;}
+    .top h1{font-size:18px;}
+    .stats{margin:8px 0;}
+    .stat{padding:8px 12px;}
+    .stat b{font-size:20px;}
+    .cal{padding:10px;}
+    .legend{margin-top:8px;}
+    .hint{margin-top:10px;}
+    .panel{max-height:94dvh;}
+  }
+
+  /* 底部抽屉 */
+  .sheet{position:fixed;inset:0;z-index:50;display:none;align-items:flex-end;justify-content:center;}
+  .sheet.show{display:flex;}
+  .backdrop{position:absolute;inset:0;background:rgba(0,0,0,.42);animation:fade .2s ease;}
+  .panel{
+    position:relative;width:100%;max-width:520px;background:var(--card);
+    border-radius:22px 22px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));
+    max-height:88vh;max-height:88dvh;overflow-y:auto;transform:translateY(100%);transition:transform .26s cubic-bezier(.2,.8,.2,1);overscroll-behavior:contain;
+  }
+  .sheet.show .panel{transform:translateY(0);}
+  .panel h2{margin:0;font-size:18px;}
+  .panel .sub{font-size:13px;color:var(--muted);margin:2px 0 14px;}
+  .field{margin-bottom:14px;}
+  .field .label{font-size:14px;font-weight:600;margin-bottom:8px;}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;}
+  .chip{
+    padding:9px 14px;border:1.5px solid var(--line);border-radius:999px;
+    font-size:14px;color:var(--ink);background:var(--card);cursor:pointer;transition:.15s;
+  }
+  .chip.on{border-color:var(--wine);background:var(--wine-soft);color:var(--wine);font-weight:600;}
+
+  .label-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;}
+  .label-row .label{margin-bottom:0;}
+  .manage-btn{
+    height:28px;padding:0 11px;border:1.5px solid var(--wine);
+    background:var(--wine-soft);color:var(--wine);border-radius:8px;
+    font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;
+  }
+  .dropdown{position:relative;}
+  .dd-trigger{
+    height:46px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);
+    display:flex;align-items:center;padding:0 12px;font-size:15px;cursor:pointer;color:var(--ink);
+  }
+  .dd-trigger.open{border-color:var(--wine);}
+  .dd-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .dd-text.placeholder{color:var(--muted);}
+  .dd-arrow{flex:0 0 auto;font-size:12px;color:var(--muted);margin-left:8px;transition:transform .2s;}
+  .dd-trigger.open .dd-arrow{transform:rotate(180deg);}
+  .dd-panel{
+    position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;
+    background:var(--card);border:1.5px solid var(--line);border-radius:12px;
+    box-shadow:0 8px 24px rgba(0,0,0,.12);max-height:220px;overflow-y:auto;
+    padding:6px;display:none;
+  }
+  .dd-panel.show{display:block;}
+  .dd-item{
+    display:flex;align-items:center;gap:10px;min-height:44px;padding:9px 8px;
+    border-radius:8px;font-size:15px;cursor:pointer;
+  }
+  .dd-item:active{background:var(--bg);}
+  .dd-item input{
+    flex:0 0 auto;width:20px;height:20px;margin:0;
+    accent-color:var(--wine);cursor:pointer;
+  }
+  .dd-empty{padding:14px 8px;text-align:center;font-size:13px;color:var(--muted);}
+
+  /* 人物管理弹窗 */
+  .modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:24px;}
+  .modal.show{display:flex;}
+  .mbox{background:var(--card);border-radius:20px;padding:20px;width:100%;max-width:380px;box-shadow:0 10px 40px rgba(0,0,0,.2);}
+  .mbox h3{margin:0 0 14px;font-size:17px;}
+  .p-add{display:flex;gap:8px;margin-bottom:14px;}
+  .p-add input{
+    flex:1;min-width:0;height:44px;border:1.5px solid var(--line);border-radius:11px;
+    padding:0 12px;font-size:15px;outline:none;color:var(--ink);
+    -webkit-user-select:text;user-select:text;
+  }
+  .p-add input:focus{border-color:var(--wine);}
+  .p-add button{
+    flex:0 0 auto;height:44px;padding:0 16px;border:none;border-radius:11px;
+    background:var(--wine);color:#fff;font-size:15px;font-weight:600;cursor:pointer;
+  }
+  .p-list{max-height:46vh;max-height:46dvh;overflow-y:auto;overscroll-behavior:contain;}
+  .p-item{display:flex;align-items:center;gap:8px;padding:10px 2px;border-bottom:1px solid var(--line);}
+  .p-name{flex:1;font-size:15px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .p-item button{
+    flex:0 0 auto;min-width:48px;height:32px;border:1px solid var(--line);border-radius:8px;
+    background:var(--card);font-size:13px;color:var(--muted);cursor:pointer;
+  }
+  .p-item button.del{color:#d70015;border-color:#f0c9cd;}
+  .p-empty{text-align:center;color:var(--muted);font-size:13px;padding:16px 0;}
+  .p-close{
+    width:100%;height:46px;margin-top:16px;border:none;border-radius:12px;
+    background:var(--bg);color:var(--ink);font-size:15px;font-weight:600;cursor:pointer;
+  }
+
+  textarea{
+    width:100%;min-height:72px;border:1.5px solid var(--line);border-radius:12px;
+    padding:11px 12px;font-size:15px;resize:vertical;outline:none;color:var(--ink);
+    font-family:inherit;-webkit-user-select:text;user-select:text;
+  }
+  textarea:focus{border-color:var(--wine);}
+
+  .actions{display:flex;gap:10px;margin-top:4px;}
+  .actions button{
+    flex:1;height:50px;border:none;border-radius:13px;font-size:16px;font-weight:600;cursor:pointer;
+  }
+  .btn-save{background:var(--wine);color:#fff;}
+  .btn-del{background:#fff;color:#d70015;border:1.5px solid #f0c9cd;flex:0 0 88px !important;}
+  .btn-cancel{background:var(--bg);color:var(--muted);flex:0 0 88px !important;}
+
+  .toast{
+    position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(20px);
+    background:rgba(28,28,30,.92);color:#fff;padding:11px 22px;border-radius:999px;
+    font-size:14px;z-index:80;opacity:0;pointer-events:none;transition:.25s;white-space:nowrap;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <h1><span class="bar">|</span> 喝酒登记表</h1>
+    <p>点日期记录当天饮酒情况，数据自动保存在本机</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><b id="statDays">0</b><small>本月喝酒天数</small></div>
+    <div class="stat"><b id="statSelf">0</b><small>自己原因喝酒次数</small></div>
+  </div>
+
+  <div class="cal">
+    <div class="filters">
+      <div class="filter">
+        <label for="yearSel">年份筛选</label>
+        <div class="sel-wrap"><select id="yearSel"></select></div>
+      </div>
+      <div class="filter">
+        <label for="monthSel">月份筛选</label>
+        <div class="sel-wrap"><select id="monthSel"></select></div>
+      </div>
+    </div>
+    <div class="week">
+      <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="legend">
+      <span><i class="w"></i>已饮酒</span>
+      <span><i class="g"></i>已记录未饮酒</span>
+      <span><i class="t"></i>今天</span>
+    </div>
+  </div>
+
+  <div class="cal stat-card">
+    <div class="stat-title">当月饮酒统计</div>
+    <div class="total-line">当月饮酒总次数 <b id="totalDrinks">0</b> 次</div>
+    <div class="person-stats" id="personStats"></div>
+  </div>
+
+  <div class="hint">数据仅保存在当前手机浏览器本地<br>清除浏览器数据会一并删除，请留意</div>
+</div>
+
+<!-- 登记抽屉 -->
+<div class="sheet" id="sheet">
+  <div class="backdrop" onclick="closeSheet()"></div>
+  <div class="panel">
+    <h2 id="sheetDate">12月5日</h2>
+    <div class="sub" id="sheetSub">记录当天的饮酒情况</div>
+
+    <div class="field">
+      <div class="label-row">
+        <span class="label">和谁喝酒</span>
+        <button class="manage-btn" onclick="openPeople()">管理</button>
+      </div>
+      <div class="dropdown" id="personDropdown">
+        <div class="dd-trigger" id="personTrigger" onclick="toggleDropdown()">
+          <span class="dd-text placeholder" id="personSummary">未选择</span>
+          <span class="dd-arrow">▾</span>
+        </div>
+        <div class="dd-panel" id="personPanel"></div>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="label">什么原因喝酒</div>
+      <div class="chips" id="reasonChips">
+        <span class="chip" data-r="自己原因" onclick="setReason('自己原因')">自己原因</span>
+        <span class="chip" data-r="其他原因" onclick="setReason('其他原因')">其他原因</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="label">备注</div>
+      <textarea id="noteInput" placeholder="例如：朋友聚会、喝了两杯红酒…"></textarea>
+    </div>
+
+    <div class="actions">
+      <button class="btn-save" onclick="saveRecord()">保存</button>
+      <button class="btn-del" id="delBtn" onclick="deleteRecord()">删除</button>
+      <button class="btn-cancel" onclick="closeSheet()">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 人物管理弹窗 -->
+<div class="modal" id="peopleModal">
+  <div class="mbox">
+    <h3>管理人物</h3>
+    <div class="p-add">
+      <input id="personInput" placeholder="输入人物名称" maxlength="20">
+      <button id="personAddBtn" onclick="savePerson()">添加</button>
+    </div>
+    <div class="p-list" id="personList"></div>
+    <button class="p-close" onclick="closePeople()">完成</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+
+  var STORAGE_KEY = 'drinkLog.records.v1';
+  var PEOPLE_KEY = 'drinkLog.people.v1';
+  var records = loadRecords();
+  var people = loadPeople();
+  var today = new Date();
+  var todayKey = keyOf(today.getFullYear(), today.getMonth(), today.getDate());
+  var viewYear = today.getFullYear();
+  var viewMonth = today.getMonth();
+  var editingKey = null;
+  var draft = null;
+
+  var grid = document.getElementById('grid');
+  var yearSel = document.getElementById('yearSel');
+  var monthSel = document.getElementById('monthSel');
+  var personDropdown = document.getElementById('personDropdown');
+  var personTrigger = document.getElementById('personTrigger');
+  var personPanel = document.getElementById('personPanel');
+  var personSummary = document.getElementById('personSummary');
+  var sheet = document.getElementById('sheet');
+  var toast = document.getElementById('toast');
+
+  function loadPeople(){
+    try{
+      var raw = localStorage.getItem(PEOPLE_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    }catch(e){ return []; }
+  }
+  function persistPeople(){
+    try{ localStorage.setItem(PEOPLE_KEY, JSON.stringify(people)); }
+    catch(e){ showToast('保存失败，存储空间可能已满'); }
+  }
+  function esc(s){
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+
+  function loadRecords(){
+    try{
+      var raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    }catch(e){ return {}; }
+  }
+  function persist(){
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); }
+    catch(e){ showToast('保存失败，存储空间可能已满'); }
+  }
+  function keyOf(y,m,d){
+    return y + '-' + String(m+1).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+  }
+  function weekNames(){ return ['日','一','二','三','四','五','六']; }
+
+  function render(){
+    yearSel.value = String(viewYear);
+    monthSel.value = String(viewMonth);
+    var start = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7; // 周一开头
+    var days = new Date(viewYear, viewMonth+1, 0).getDate();
+    var html = '';
+    var i, d, k, rec, cls, dot;
+
+    for(i=0;i<start;i++) html += '<div class="cell empty"></div>';
+
+    for(d=1;d<=days;d++){
+      k = keyOf(viewYear, viewMonth, d);
+      rec = records[k];
+      cls = 'cell';
+      if(rec) cls += ' logged';
+      if(rec && rec.drank) cls += ' drank';
+      if(k === todayKey) cls += ' today';
+      dot = '';
+      if(rec){
+        dot = '<span class="dot ' + (rec.drank ? 'wine' : 'gray') + '"></span>';
+      }
+      html += '<div class="' + cls + '" onclick="__pick(\'' + k + '\')">'
+            + '<span class="num">' + d + '</span>' + dot + '</div>';
+    }
+
+    // 补齐全周，保持网格整齐
+    var total = start + days;
+    var rest = (7 - (total % 7)) % 7;
+    for(i=0;i<rest;i++) html += '<div class="cell empty"></div>';
+
+    grid.innerHTML = html;
+
+    // 本月统计
+    var dd = 0, selfCount = 0;
+    var prefix = viewYear + '-' + String(viewMonth+1).padStart(2,'0') + '-';
+    Object.keys(records).forEach(function(k){
+      if(k.indexOf(prefix) === 0){
+        var r = records[k];
+        if(r.drank){
+          dd++;
+          if(r.reason === '自己原因') selfCount++;
+        }
+      }
+    });
+    document.getElementById('statDays').textContent = dd;
+    document.getElementById('statSelf').textContent = selfCount;
+    renderMonthStats();
+  }
+
+  function renderMonthStats(){
+    var prefix = viewYear + '-' + String(viewMonth+1).padStart(2,'0') + '-';
+    var total = 0;
+    var counts = {};
+    Object.keys(records).forEach(function(k){
+      if(k.indexOf(prefix) !== 0 || !records[k].drank) return;
+      total++;
+      var r = records[k];
+      var ps = Array.isArray(r.persons) ? r.persons : (r.person ? [r.person] : []);
+      var seen = {};
+      ps.forEach(function(p){
+        if(p && !seen[p]){ seen[p] = 1; counts[p] = (counts[p] || 0) + 1; }
+      });
+    });
+    document.getElementById('totalDrinks').textContent = total;
+
+    var list = Object.keys(counts).map(function(name){
+      return { name: name, count: counts[name] };
+    }).filter(function(x){
+      return x.count >= 2;
+    }).sort(function(a, b){
+      return b.count - a.count;
+    });
+
+    var box = document.getElementById('personStats');
+    if(!list.length){
+      box.innerHTML = '<div class="ps-empty">暂无同行人员达到 2 次<br>继续记录后会自动汇总</div>';
+      return;
+    }
+    var html = '';
+    list.forEach(function(x){
+      html += '<div class="ps-item"><span class="ps-name">' + esc(x.name)
+            + '</span><span class="ps-count">' + x.count + '<small>次</small></span></div>';
+    });
+    box.innerHTML = html;
+  }
+
+  function openSheet(k){
+    editingKey = k;
+    var parts = k.split('-');
+    var y = +parts[0], m = +parts[1]-1, d = +parts[2];
+    var wd = weekNames()[new Date(y,m,d).getDay()];
+    document.getElementById('sheetDate').textContent = (m+1) + '月' + d + '日 · 周' + wd;
+
+    var rec = records[k];
+    var savedPersons = rec ? (Array.isArray(rec.persons) ? rec.persons : (rec.person ? [rec.person] : [])) : [];
+    draft = rec ? {
+      persons: savedPersons.slice(),
+      reason: rec.reason || '',
+      note: rec.note || ''
+    } : { persons:[], reason:'', note:'' };
+
+    syncForm();
+    document.getElementById('delBtn').style.display = rec ? '' : 'none';
+    sheet.classList.add('show');
+  }
+  function closeSheet(){ sheet.classList.remove('show'); closeDropdown(); }
+
+  // 把界面当前值收进草稿，避免切换选项/弹窗时丢失用户输入
+  function readForm(){
+    if(!draft) return;
+    draft.note = document.getElementById('noteInput').value;
+  }
+  function syncForm(){
+    renderPersonDropdown(draft.persons);
+    document.getElementById('noteInput').value = draft.note;
+    document.querySelectorAll('#reasonChips .chip').forEach(function(el){
+      el.classList.toggle('on', el.getAttribute('data-r') === draft.reason);
+    });
+  }
+  function togglePerson(v){
+    readForm();
+    var i = draft.persons.indexOf(v);
+    if(i === -1) draft.persons.push(v); else draft.persons.splice(i, 1);
+    renderPersonDropdown(draft.persons);
+  }
+  function setReason(v){ readForm(); draft.reason = (draft.reason === v ? '' : v); syncForm(); }
+
+  function toggleDropdown(){
+    var open = personPanel.classList.toggle('show');
+    personTrigger.classList.toggle('open', open);
+  }
+  function closeDropdown(){
+    personPanel.classList.remove('show');
+    personTrigger.classList.remove('open');
+  }
+  function renderPersonDropdown(selected){
+    var sel = selected || [];
+    var html = '';
+    people.forEach(function(p){
+      html += '<label class="dd-item"><input type="checkbox" data-name="' + esc(p) + '"'
+            + (sel.indexOf(p) !== -1 ? ' checked' : '') + '><span>' + esc(p) + '</span></label>';
+    });
+    sel.forEach(function(p){
+      if(people.indexOf(p) === -1){
+        html += '<label class="dd-item"><input type="checkbox" data-name="' + esc(p) + '" checked><span>'
+              + esc(p) + '（已移除）</span></label>';
+      }
+    });
+    personPanel.innerHTML = html || '<div class="dd-empty">暂无人物，点右上角「管理」添加</div>';
+
+    if(!sel.length){
+      personSummary.textContent = '未选择';
+      personSummary.classList.add('placeholder');
+    }else{
+      var names = sel.slice(0, 3).join('、');
+      if(sel.length > 3) names += '…';
+      personSummary.textContent = '已选 ' + sel.length + ' 人：' + names;
+      personSummary.classList.remove('placeholder');
+    }
+  }
+
+  var editingOldName = null;
+  function openPeople(){
+    readForm();
+    editingOldName = null;
+    document.getElementById('personInput').value = '';
+    document.getElementById('personAddBtn').textContent = '添加';
+    renderPeopleList();
+    document.getElementById('peopleModal').classList.add('show');
+  }
+  function closePeople(){
+    document.getElementById('peopleModal').classList.remove('show');
+    if(draft) renderPersonDropdown(draft.persons);
+  }
+  function renderPeopleList(){
+    var box = document.getElementById('personList');
+    if(!people.length){ box.innerHTML = '<div class="p-empty">还没有人物，先添加一个吧</div>'; return; }
+    var html = '';
+    people.forEach(function(p, idx){
+      html += '<div class="p-item"><span class="p-name">' + esc(p) + '</span>'
+            + '<button onclick="editPerson(' + idx + ')">编辑</button>'
+            + '<button class="del" onclick="delPerson(' + idx + ')">删除</button></div>';
+    });
+    box.innerHTML = html;
+  }
+  function savePerson(){
+    var input = document.getElementById('personInput');
+    var name = input.value.trim();
+    if(!name){ showToast('请输入人物名称'); return; }
+    if(people.indexOf(name) !== -1 && name !== editingOldName){ showToast('该人物已存在'); return; }
+    if(editingOldName !== null){
+      people[people.indexOf(editingOldName)] = name;
+      if(draft){
+        var pi = draft.persons.indexOf(editingOldName);
+        if(pi !== -1) draft.persons[pi] = name;
+      }
+      editingOldName = null;
+      document.getElementById('personAddBtn').textContent = '添加';
+      showToast('已修改');
+    }else{
+      people.push(name);
+      showToast('已添加');
+    }
+    input.value = '';
+    persistPeople();
+    renderPeopleList();
+    renderPersonDropdown(draft ? draft.persons : []);
+  }
+  function editPerson(idx){
+    editingOldName = people[idx];
+    document.getElementById('personInput').value = editingOldName;
+    document.getElementById('personAddBtn').textContent = '保存';
+    document.getElementById('personInput').focus();
+  }
+  function delPerson(idx){
+    var removed = people[idx];
+    people.splice(idx, 1);
+    persistPeople();
+    renderPeopleList();
+    renderPersonDropdown(draft ? draft.persons : []);
+    showToast('已删除 ' + removed);
+  }
+
+  function saveRecord(){
+    readForm();
+    var missing = [];
+    if(!draft.persons || !draft.persons.length) missing.push('和谁喝酒');
+    if(!draft.reason) missing.push('什么原因喝酒');
+    if(missing.length){ showToast('请填写：' + missing.join('、')); return; }
+    records[editingKey] = {
+      drank: true,
+      persons: draft.persons.slice(),
+      reason: draft.reason,
+      note: draft.note.trim(),
+      updatedAt: Date.now()
+    };
+    persist();
+    render();
+    closeSheet();
+    showToast('已保存');
+  }
+  function deleteRecord(){
+    delete records[editingKey];
+    persist();
+    render();
+    closeSheet();
+    showToast('已删除');
+  }
+
+  var toastTimer = null;
+  function showToast(msg){
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toast.classList.remove('show'); }, 1600);
+  }
+
+  // 填充年份 / 月份下拉框（原生 select，手机端弹出系统选择器）
+  var yhtml = '';
+  for(var y = 2026; y <= 2036; y++){
+    yhtml += '<option value="' + y + '">' + y + ' 年</option>';
+  }
+  yearSel.innerHTML = yhtml;
+  var mhtml = '';
+  for(var m = 0; m < 12; m++){
+    mhtml += '<option value="' + m + '">' + (m+1) + ' 月</option>';
+  }
+  monthSel.innerHTML = mhtml;
+
+  yearSel.onchange = function(){ viewYear = Number(this.value); render(); };
+  monthSel.onchange = function(){ viewMonth = Number(this.value); render(); };
+  personPanel.addEventListener('change', function(e){
+    if(e.target && e.target.type === 'checkbox'){
+      togglePerson(e.target.getAttribute('data-name'));
+    }
+  });
+  document.addEventListener('click', function(e){
+    if(!personDropdown.contains(e.target)) closeDropdown();
+  });
+  document.getElementById('peopleModal').addEventListener('click', function(e){
+    if(e.target === this) closePeople();
+  });
+
+  // 暴露给内联事件
+  window.__pick = openSheet;
+  window.toggleDropdown = toggleDropdown;
+  window.closeDropdown = closeDropdown;
+  window.setReason = setReason;
+  window.saveRecord = saveRecord;
+  window.deleteRecord = deleteRecord;
+  window.closeSheet = closeSheet;
+  window.openPeople = openPeople;
+  window.closePeople = closePeople;
+  window.savePerson = savePerson;
+  window.editPerson = editPerson;
+  window.delPerson = delPerson;
+
+  renderPersonDropdown([]);
+  render();
+})();
+</script>
+</body>
+</html>
