@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>多平台经营利润计算器</title>
+<style>
+  :root{
+    --bg:#f5f6f8;
+    --surface:#ffffff;
+    --surface-2:#fafafb;
+    --text:#1a1d21;
+    --text-2:#6b7280;
+    --text-3:#9ca3af;
+    --border:#e8eaed;
+    --border-strong:#d6d9de;
+    --accent:#1f2937;
+    --profit:#d92d20;
+    --loss:#079455;
+    --radius:14px;
+    --shadow:0 1px 2px rgba(16,24,40,.04),0 6px 20px rgba(16,24,40,.045);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--text);line-height:1.5;
+    -webkit-font-smoothing:antialiased;padding:32px 20px 64px;
+  }
+  .app{max-width:1180px;margin:0 auto}
+
+  .hero{display:flex;align-items:center;gap:16px;margin-bottom:26px}
+  .hero-icon{
+    width:54px;height:54px;flex:0 0 54px;border-radius:14px;background:var(--accent);color:#fff;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .hero h1{font-size:23px;font-weight:700;letter-spacing:-.3px}
+  .subtitle{color:var(--text-2);font-size:13.5px;margin-top:3px}
+
+  /* 顶部固定区：汇总卡片 + 筛选面板同属一个 sticky 容器，滚动时一起吸顶 */
+  .top-sticky{
+    position:sticky;top:0;z-index:100;
+    margin:0 -20px 22px;padding:12px 20px 0;
+    background:var(--bg);
+    transition:box-shadow .18s ease;
+  }
+  .top-sticky.is-stuck{box-shadow:0 8px 20px rgba(16,24,40,.09)}
+  .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px;margin-bottom:16px}
+  .filter-panel{margin-bottom:0}
+  .stat{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    padding:16px 18px 15px;box-shadow:var(--shadow);position:relative;overflow:hidden;
+  }
+  .stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--bar,#c8ccd2)}
+  .stat .label{font-size:12.5px;color:var(--text-2);margin-bottom:8px}
+  .stat .value{font-size:21px;font-weight:700;letter-spacing:-.3px;font-variant-numeric:tabular-nums;word-break:break-all}
+  .stat.highlight{background:var(--accent);border-color:var(--accent)}
+  .stat.highlight::before{background:#fff;opacity:.85}
+  .stat.highlight .label{color:rgba(255,255,255,.72)}
+  .stat.highlight .value{color:#fff}
+
+  .panel{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    box-shadow:var(--shadow);margin-bottom:22px;overflow:hidden;
+  }
+  .panel-head{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:18px 20px;border-bottom:1px solid var(--border);
+  }
+  .panel-head h2{font-size:15.5px;font-weight:700}
+  .panel-sub{font-size:12.5px;color:var(--text-2);margin-top:2px}
+  .count-badge{
+    display:inline-block;margin-left:8px;padding:1px 8px;border-radius:20px;
+    background:#f0f1f3;color:var(--text-2);font-size:11.5px;font-weight:600;vertical-align:middle;
+  }
+  .panel-foot{
+    padding:14px 20px;border-top:1px solid var(--border);display:flex;
+    justify-content:space-between;align-items:center;gap:12px;background:var(--surface-2);
+  }
+  .foot-note{font-size:12px;color:var(--text-3)}
+
+  .btn{
+    font:inherit;font-size:13px;font-weight:600;border-radius:9px;padding:9px 16px;
+    cursor:pointer;border:1px solid transparent;transition:all .15s ease;white-space:nowrap;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .btn-primary:hover{background:#000}
+  .btn-ghost{background:transparent;color:var(--text-2);border-color:var(--border-strong)}
+  .btn-ghost:hover{color:var(--accent);border-color:var(--accent);background:#fff}
+  .btn.small{font-size:12px;padding:6px 10px}
+  .icon-btn{
+    width:28px;height:28px;border-radius:7px;border:1px solid var(--border);background:#fff;
+    color:var(--text-3);font-size:17px;line-height:1;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;transition:all .15s;
+  }
+  .icon-btn:hover{color:var(--profit);border-color:var(--profit);background:#fff5f4}
+
+  /* 筛选栏 */
+  .filter-bar{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;padding:18px 20px}
+  .filter-item{display:flex;flex-direction:column;gap:6px;min-width:150px}
+  .filter-item label{font-size:12px;color:var(--text-2)}
+  .filter-item select{
+    font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--border-strong);
+    border-radius:8px;background:#fff;color:var(--text);min-height:36px;
+  }
+  .filter-search{margin-left:auto}
+  .panel-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+
+  /* 费用项管理弹窗 */
+  .modal-mask{
+    position:fixed;inset:0;z-index:200;background:rgba(16,24,40,.42);
+    display:flex;align-items:center;justify-content:center;padding:20px;
+  }
+  .modal-mask[hidden]{display:none}
+  .modal{
+    width:100%;max-width:560px;max-height:86vh;display:flex;flex-direction:column;
+    background:var(--surface);border-radius:var(--radius);
+    box-shadow:0 20px 60px rgba(16,24,40,.25);overflow:hidden;
+  }
+  .modal-head{padding:18px 20px;border-bottom:1px solid var(--border)}
+  .modal-head h3{font-size:16px;font-weight:700}
+  .modal-head p{font-size:12.5px;color:var(--text-2);margin-top:4px}
+  .modal-body{padding:16px 20px;overflow-y:auto}
+  .field-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .field-index{width:20px;flex:0 0 20px;color:var(--text-3);font-size:12px;font-variant-numeric:tabular-nums}
+  .field-name{
+    font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--border-strong);
+    border-radius:8px;flex:1;min-width:0;color:var(--text);
+  }
+  .field-name:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(31,41,55,.08)}
+  .field-err{color:var(--profit);font-size:12px;margin-top:8px;min-height:18px}
+  .modal-foot{
+    padding:14px 20px;border-top:1px solid var(--border);background:var(--surface-2);
+    display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  }
+  .modal-foot-right{display:flex;gap:8px}
+
+  /* 平台 / 店铺 / 记录 */
+  .platform-block{border:1px solid var(--border);border-radius:12px;margin-bottom:10px;overflow:hidden}
+  .platform-head{
+    display:flex;align-items:center;gap:10px;padding:8px 12px;
+    background:var(--surface-2);border-bottom:1px solid var(--border);
+  }
+  .platform-icon{
+    width:26px;height:26px;flex:0 0 26px;border-radius:7px;background:var(--accent);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;
+  }
+  .platform-name-input,.shop-name-input{
+    font:inherit;border:1px solid transparent;background:transparent;border-radius:6px;
+    padding:3px 6px;color:var(--text);
+  }
+  .platform-name-input{font-size:14px;font-weight:700;width:160px}
+  .shop-name-input{font-size:13.5px;font-weight:600;width:140px}
+  .platform-name-input:hover,.shop-name-input:hover{background:#fff;border-color:var(--border)}
+  .platform-name-input:focus,.shop-name-input:focus{outline:none;background:#fff;border-color:var(--border-strong)}
+  .platform-meta{font-size:12px;color:var(--text-2);white-space:nowrap}
+  .platform-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .shop-row{
+    display:flex;align-items:center;gap:10px;padding:8px 16px;
+    border-bottom:1px solid var(--border);background:#fff;flex-wrap:wrap;
+  }
+  .shop-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#b8bdc5}
+  .shop-stat{font-size:12px;color:var(--text-2);white-space:nowrap}
+  .shop-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .records-wrap{padding:0 16px 10px;background:#fff}
+  .add-record{margin-top:8px}
+
+  .table-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse}
+  .record-table{min-width:1000px;font-size:12.5px}
+  .record-table th,.record-table td{padding:5px 8px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .record-table th{background:var(--surface-2);color:var(--text-2);font-size:11.5px;font-weight:600;border-bottom:1px solid var(--border)}
+  .record-table td{border-bottom:1px solid var(--border)}
+  .year-input{
+    width:66px;font:inherit;font-size:12.5px;padding:4px;border:1px solid var(--border-strong);
+    border-radius:6px;text-align:center;color:var(--text);
+  }
+  .month-select{
+    width:70px;font:inherit;font-size:12.5px;padding:4px 3px;
+    border:1px solid var(--border-strong);border-radius:6px;background:#fff;color:var(--text);
+  }
+  .shop-name-cell{text-align:left!important}
+  .shop-name-input.table-name{width:130px;font-size:12.5px;font-weight:600;padding:4px 7px}
+  .shop-name-label{font-size:13.5px;font-weight:600;color:var(--text)}
+  .money-wrap{position:relative;display:inline-block}
+  .money-wrap::before{
+    content:"¥";position:absolute;left:11px;top:50%;transform:translateY(-50%);
+    color:var(--text-3);font-size:13px;pointer-events:none;
+  }
+  .money-input{
+    font:inherit;font-size:13.5px;color:var(--text);width:100%;
+    padding:9px 10px 9px 27px;border:1px solid var(--border-strong);border-radius:8px;background:#fff;
+    font-variant-numeric:tabular-nums;transition:border-color .15s,box-shadow .15s;
+  }
+  .money-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(31,41,55,.08)}
+  .money-input::-webkit-inner-spin-button,.money-input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+  .money-input{-moz-appearance:textfield}
+  .money-input.mini{padding:4px 6px 4px 19px;font-size:12.5px;width:106px}
+  .record-table .money-wrap::before{left:7px;font-size:12px}
+  .val-profit{color:var(--profit)!important}
+  .val-loss{color:var(--loss)!important}
+
+  /* 明细表 */
+  #detailTable{min-width:820px;font-size:13px}
+  #detailTable th,#detailTable td{padding:12px 14px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  #detailTable th:first-child,#detailTable td:first-child,#detailTable td:nth-child(2){text-align:left}
+  #detailTable thead th{background:var(--surface-2);color:var(--text-2);font-weight:600;font-size:12px;border-bottom:1px solid var(--border)}
+  #detailTable tbody td{border-bottom:1px solid var(--border)}
+  #detailTable tbody tr:hover{background:var(--surface-2)}
+  #detailTable tbody td:first-child{font-weight:600}
+  #detailTable tfoot td{border-top:2px solid var(--border-strong);background:var(--surface-2);font-weight:700}
+  .empty-row td{text-align:center;color:var(--text-3);padding:28px;font-weight:400}
+  .empty-cell{padding:20px!important;text-align:center!important;color:var(--text-3);font-size:12.5px}
+  .empty{padding:36px;text-align:center;color:var(--text-3);font-size:13px}
+
+  @media (max-width:640px){
+    body{padding:20px 14px 48px}
+    .hero h1{font-size:20px}
+    .hero-icon{width:46px;height:46px;flex-basis:46px}
+    /* 小屏改为横向滑动单行卡片，保证吸顶栏不会占据过多竖向空间 */
+    .top-sticky{margin:0 -14px 16px;padding:8px 14px 0}
+    .summary-grid{
+      display:flex;grid-template-columns:none;gap:10px;
+      overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;
+      scrollbar-width:none;padding-bottom:2px;
+    }
+    .summary-grid::-webkit-scrollbar{display:none}
+    .summary-grid .stat{flex:0 0 156px;padding:12px 14px}
+    .stat .value{font-size:18px}
+    .panel-head,.panel-foot{padding-left:15px;padding-right:15px}
+    .filter-bar{padding:15px;gap:10px}
+    .filter-item{flex:1 1 45%;min-width:0}
+    .filter-item select{min-width:0;width:100%}
+    .filter-search{margin-left:0;width:100%}
+    .platform-head,.shop-row{padding-left:12px;padding-right:12px}
+    .platform-name-input{width:110px}
+    .shop-name-input{width:110px}
+    .shop-actions{margin-left:0;width:100%;justify-content:flex-end}
+    .records-wrap{padding:0 10px 12px}
+    .foot-note{display:none}
+    .panel-actions{width:100%;justify-content:flex-end}
+    .modal-head,.modal-body,.modal-foot{padding-left:14px;padding-right:14px}
+    .modal-foot-right{margin-left:auto}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="hero">
+    <div class="hero-icon" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 3v18h18"/><rect x="7" y="10" width="2.5" height="8" rx="1"/><rect x="11.5" y="6" width="2.5" height="12" rx="1"/><rect x="16" y="13" width="2.5" height="5" rx="1"/>
+      </svg>
+    </div>
+    <div>
+      <h1>多平台经营利润计算器</h1>
+      <p class="subtitle">平台 → 店铺 → 年月记录，持续记账 · 按平台 / 年份 / 月份筛选 · 数据保存在本机浏览器</p>
+    </div>
+  </header>
+
+  <div class="top-sticky" id="topSticky">
+    <section class="summary-grid" id="summary" aria-label="汇总数据"></section>
+
+    <section class="panel filter-panel">
+      <div class="panel-head">
+        <div><h2>筛选查看</h2><p class="panel-sub">按平台、年份、月份定位记录；只选年份不选月份即可看该年全部月份</p></div>
+        <button class="btn btn-ghost" id="clearFilterBtn">清除筛选</button>
+      </div>
+      <div class="filter-bar">
+        <div class="filter-item"><label for="fPlatform">平台</label><select id="fPlatform"></select></div>
+        <div class="filter-item"><label for="fYear">年份</label><select id="fYear"></select></div>
+        <div class="filter-item"><label for="fMonth">月份</label><select id="fMonth"></select></div>
+        <button class="btn btn-primary filter-search" id="searchBtn">搜索</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>平台 · 店铺 · 年月记录 <span class="count-badge" id="countBadge"></span></h2>
+        <p class="panel-sub">一行代表一家店铺；展开店铺后可添加多个年份月份的记录，利润自动核算</p>
+      </div>
+      <div class="panel-actions">
+        <button class="btn btn-ghost" id="manageFieldsBtn">⚙ 自定义费用项</button>
+        <button class="btn btn-primary" id="addPlatformBtn">＋ 添加平台</button>
+      </div>
+    </div>
+    <div class="panel-body" id="platformList"></div>
+    <div class="panel-foot">
+      <span class="foot-note">金额负数按 0 计算 · 收入为 0 时净利率 0.00% · 盈利红色 / 亏损绿色</span>
+      <button class="btn btn-ghost" id="resetBtn">一键重置</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>记录明细 <span class="count-badge" id="detailCount"></span></h2>
+        <p class="panel-sub">当前筛选条件下的全部记录，一行一条年月数据</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="detailTable">
+        <thead>
+          <tr><th>平台</th><th>店铺</th><th>年份</th><th>月份</th><th>销售收入</th><th>商品成本</th><th>费用合计</th><th>净利润</th><th>净利率</th></tr>
+        </thead>
+        <tbody id="detailBody"></tbody>
+        <tfoot id="detailFoot"></tfoot>
+      </table>
+    </div>
+  </section>
+
+</div>
+
+<div class="modal-mask" id="fieldModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="fieldModalTitle">
+    <div class="modal-head">
+      <div>
+        <h3 id="fieldModalTitle">自定义费用项</h3>
+        <p>费用项全局生效：所有平台、所有店铺的记录表同步显示；未修改的费用项数据保持不变。</p>
+      </div>
+      <button class="icon-btn" id="closeFieldModal" title="关闭" style="margin-left:auto">×</button>
+    </div>
+    <div class="modal-body">
+      <div id="fieldList"></div>
+      <div class="field-err" id="fieldErr"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="addFieldBtn">＋ 新增费用项</button>
+      <span class="modal-foot-right">
+        <button class="btn btn-ghost" id="cancelFieldsBtn">取消</button>
+        <button class="btn btn-primary" id="saveFieldsBtn">保存</button>
+      </span>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var KEY = "profit-calc-v2", OLD_KEY = "profit-calc-data-v1";
+  var FIELDS = [
+    {key:"revenue",label:"销售收入"},
+    {key:"productCost",label:"商品成本"},
+    {key:"promotion",label:"推广费用"},
+    {key:"commission",label:"佣金/手续费"},
+    {key:"other",label:"其他费用"}
+  ];
+  // 可自定义的费用项：id 稳定不变，改名不影响数据；销售收入/商品成本为基础字段，合计/净利润/净利率为计算列
+  var DEFAULT_FEE_FIELDS = [
+    {id:"promotion",name:"推广费用"},
+    {id:"commission",name:"佣金/手续费"},
+    {id:"other",name:"其他费用"}
+  ];
+
+  function uid(){ return "x" + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+  function num(v){ var n = parseFloat(v); return (isFinite(n) && n > 0) ? n : 0; }
+  function fmt(n){ return "¥" + n.toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function pct(n){ return n.toFixed(2) + "%"; }
+  function cls(n){ return n >= 0 ? "val-profit" : "val-loss"; }
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  }); }
+  function feeValue(r,id){
+    if(r.fees && Object.prototype.hasOwnProperty.call(r.fees,id)) return r.fees[id];
+    return r[id] != null ? r[id] : "";
+  }
+  function calc(r){
+    var revenue = num(r.revenue), productCost = num(r.productCost), fees = 0;
+    (state.feeFields||[]).forEach(function(f){ fees += num(feeValue(r,f.id)); });
+    var profit = revenue - productCost - fees;
+    return {revenue:revenue, productCost:productCost, fees:fees, profit:profit, margin:revenue>0?profit/revenue*100:0};
+  }
+
+  function newRecord(y,m){
+    var now = new Date();
+    return {id:uid(), year:y||now.getFullYear(), month:m||(now.getMonth()+1),
+            revenue:"",productCost:"",fees:{}};
+  }
+  function newShop(name){ return {id:uid(), name:name||"店铺", records:[]}; }
+  function newPlatform(name){ return {id:uid(), name:name||"平台", shops:[]}; }
+  function demoPlatform(){
+    var p = newPlatform("小红书"), s = newShop("店铺 1");
+    p.shops.push(s);
+    return p;
+  }
+
+  function migrateOld(old){
+    var now = new Date();
+    return old.map(function(o){
+      var p = newPlatform(o.name || "平台"), s = newShop("店铺 1");
+      var r = newRecord(now.getFullYear(), now.getMonth()+1);
+      FIELDS.forEach(function(f){ r[f.key] = o[f.key] || ""; });
+      s.records.push(r); p.shops.push(s);
+      return p;
+    });
+  }
+  // 兼容旧结构：把 promotion/commission/other 的已有值映射进 fees，原字段保留不删，数据零丢失
+  function ensureState(d){
+    if(!d || !Array.isArray(d.platforms)) return d;
+    if(!Array.isArray(d.feeFields) || !d.feeFields.length){
+      d.feeFields = DEFAULT_FEE_FIELDS.map(function(f){ return {id:f.id,name:f.name}; });
+    }
+    d.feeFields = d.feeFields.filter(function(f){ return f && typeof f.id === "string" && f.id; });
+    d.platforms.forEach(function(p){
+      (p.shops||[]).forEach(function(s){
+        (s.records||[]).forEach(function(r){
+          if(!r.fees) r.fees = {};
+          DEFAULT_FEE_FIELDS.forEach(function(f){
+            if(!Object.prototype.hasOwnProperty.call(r.fees,f.id) && r[f.id] != null) r.fees[f.id] = r[f.id];
+          });
+        });
+      });
+    });
+    return d;
+  }
+  function load(){
+    try{
+      var raw = localStorage.getItem(KEY);
+      if(raw){ var d = JSON.parse(raw); if(d && Array.isArray(d.platforms)) return ensureState(d); }
+      var oldRaw = localStorage.getItem(OLD_KEY);
+      if(oldRaw){ var o = JSON.parse(oldRaw); if(Array.isArray(o)) return ensureState({platforms:migrateOld(o)}); }
+    }catch(e){}
+    return ensureState({platforms:[demoPlatform()]});
+  }
+  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+
+  var state = load();
+  var filter = {platform:"all", year:"all", month:"all"};
+  var pending = {platform:"all", year:"all", month:"all"};
+  var expanded = {};
+
+  function findPlatform(id){
+    return state.platforms.find(function(p){ return p.id === id; });
+  }
+  function findShop(id){
+    for(var i=0;i<state.platforms.length;i++){
+      var s = state.platforms[i].shops.find(function(x){ return x.id === id; });
+      if(s) return {shop:s, platform:state.platforms[i]};
+    }
+    return null;
+  }
+  function findRecord(id){
+    for(var i=0;i<state.platforms.length;i++){
+      var p = state.platforms[i];
+      for(var j=0;j<p.shops.length;j++){
+        var s = p.shops[j];
+        var r = s.records.find(function(x){ return x.id === id; });
+        if(r) return {record:r, shop:s, platform:p};
+      }
+    }
+    return null;
+  }
+  function flatten(){
+    var out = [];
+    state.platforms.forEach(function(p){
+      p.shops.forEach(function(s){
+        s.records.forEach(function(r){ out.push({record:r, shop:s, platform:p, calc:calc(r)}); });
+      });
+    });
+    return out;
+  }
+  function match(item){
+    if(filter.platform !== "all" && item.platform.id !== filter.platform) return false;
+    if(filter.year !== "all" && String(item.record.year) !== filter.year) return false;
+    if(filter.month !== "all" && String(item.record.month) !== filter.month) return false;
+    return true;
+  }
+  function matchRecord(r, platformId){
+    if(filter.platform !== "all" && platformId !== filter.platform) return false;
+    if(filter.year !== "all" && String(r.year) !== filter.year) return false;
+    if(filter.month !== "all" && String(r.month) !== filter.month) return false;
+    return true;
+  }
+  function hasFilter(){
+    return filter.platform !== "all" || filter.year !== "all" || filter.month !== "all";
+  }
+  function shopStatText(count, total){
+    return hasFilter() ? ("匹配 "+count+" 条 · 累计 "+fmt(total)) : (count+" 条记录 · 累计 "+fmt(total));
+  }
+  function sumOf(items){
+    var t = {revenue:0, productCost:0, fees:0, profit:0};
+    items.forEach(function(it){ Object.keys(t).forEach(function(k){ t[k] += it.calc[k]; }); });
+    t.margin = t.revenue > 0 ? t.profit / t.revenue * 100 : 0;
+    return t;
+  }
+
+  var listEl = document.getElementById("platformList");
+
+  function renderFilterOptions(){
+    var years = [];
+    flatten().forEach(function(it){
+      var y = String(it.record.year);
+      if(y && years.indexOf(y) < 0) years.push(y);
+    });
+    years.sort(function(a,b){ return (+b) - (+a); });
+
+    var fp = document.getElementById("fPlatform");
+    var fy = document.getElementById("fYear");
+    var fm = document.getElementById("fMonth");
+
+    fp.innerHTML = '<option value="all">全部平台</option>' + state.platforms.map(function(p){
+      return '<option value="'+p.id+'">'+esc(p.name)+'</option>';
+    }).join("");
+    fp.value = pending.platform;
+
+    fy.innerHTML = '<option value="all">全部年份</option>' + years.map(function(y){
+      return '<option value="'+y+'">'+y+' 年</option>';
+    }).join("");
+    fy.value = pending.year;
+
+    var mOpts = [];
+    for(var m=1;m<=12;m++) mOpts.push('<option value="'+m+'">'+m+' 月</option>');
+    fm.innerHTML = '<option value="all">全部月份</option>' + mOpts.join("");
+    fm.value = pending.month;
+  }
+
+  function renderPlatforms(){
+    var el = listEl;
+    var allCount = flatten().length, matchedCount = flatten().filter(match).length;
+    document.getElementById("countBadge").textContent =
+      state.platforms.length + " 个平台 · " +
+      state.platforms.reduce(function(a,p){ return a + p.shops.length; },0) + " 家店铺 · " +
+      allCount + " 条记录" + (matchedCount !== allCount ? "（匹配 " + matchedCount + " 条）" : "");
+
+    if(!state.platforms.length){
+      el.innerHTML = '<div class="empty">暂无平台，点击右上角「添加平台」开始</div>';
+      return;
+    }
+
+    el.innerHTML = state.platforms.map(function(p){
+      if(filter.platform !== "all" && p.id !== filter.platform) return "";
+
+      var shopsHtml = p.shops.map(function(s){
+        var visible = s.records.filter(function(r){ return matchRecord(r, p.id); });
+        var total = visible.reduce(function(a,r){ return a + calc(r).profit; }, 0);
+        var isOpen = !!expanded[s.id];
+
+        var rows = visible.map(function(r){
+          var c = calc(r);
+          var monthOpts = [];
+          for(var m=1;m<=12;m++) monthOpts.push('<option value="'+m+'"'+(+r.month===m?' selected':'')+'>'+m+' 月</option>');
+          return '<tr data-rec-id="'+r.id+'">'+
+            '<td class="shop-name-cell"><input class="shop-name-input table-name" type="text" value="'+esc(s.name)+'" data-shop-name="'+s.id+'" aria-label="店铺名称"></td>'+
+            '<td><input class="year-input" type="number" min="2000" max="2100" data-field="year" value="'+esc(r.year)+'" aria-label="年份"></td>'+
+            '<td><select class="month-select" data-field="month" aria-label="月份">'+monthOpts.join('')+'</select></td>'+
+            '<td><span class="money-wrap"><input class="money-input mini" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" data-field="revenue" value="'+esc(r.revenue)+'" aria-label="销售收入"></span></td>'+
+            '<td><span class="money-wrap"><input class="money-input mini" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" data-field="productCost" value="'+esc(r.productCost)+'" aria-label="商品成本"></span></td>'+
+            state.feeFields.map(function(f){
+              return '<td><span class="money-wrap"><input class="money-input mini" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" data-field="fee:'+esc(f.id)+'" value="'+esc(feeValue(r,f.id))+'" aria-label="'+esc(f.name)+'"></span></td>';
+            }).join('')+
+            '<td class="calc-fees">'+fmt(c.fees)+'</td>'+
+            '<td class="calc-profit '+cls(c.profit)+'">'+fmt(c.profit)+'</td>'+
+            '<td class="calc-margin '+cls(c.margin)+'">'+pct(c.margin)+'</td>'+
+            '<td><button class="icon-btn" data-action="delRecord" data-rec-id="'+r.id+'" title="删除该记录">×</button></td>'+
+          '</tr>';
+        }).join('');
+
+        var emptyMsg = (hasFilter() && s.records.length) ? "当前筛选条件下暂无记录" : "暂无记录，点击下方按钮添加";
+        var recordsHtml = isOpen ?
+          '<div class="records-wrap"><div class="table-wrap"><table class="record-table">'+
+          '<thead><tr><th>店铺名称</th><th>年份</th><th>月份</th><th>销售收入</th><th>商品成本</th>'+
+            state.feeFields.map(function(f){ return '<th>'+esc(f.name)+'</th>'; }).join('')+
+          '<th>费用合计</th><th>净利润</th><th>净利率</th><th></th></tr></thead>'+
+          '<tbody>'+(rows || '<tr><td colspan="'+(9+state.feeFields.length)+'" class="empty-cell">'+emptyMsg+'</td></tr>')+'</tbody></table></div>'+
+          '<button class="btn btn-ghost small add-record" data-action="addRecord" data-shop-id="'+s.id+'">＋ 添加年月记录</button></div>' : '';
+
+        return '<div class="shop-row" data-shop-id="'+s.id+'">'+
+          '<span class="shop-dot"></span>'+
+          '<span class="shop-name-label" data-shop-label="'+s.id+'">'+esc(s.name)+'</span>'+
+          '<span class="shop-stat">'+shopStatText(visible.length, total)+'</span>'+
+          '<span class="shop-actions">'+
+            '<button class="btn btn-ghost small" data-action="toggle" data-shop-id="'+s.id+'">'+(isOpen?'收起记录':'查看记录')+'</button>'+
+            '<button class="icon-btn" data-action="delShop" data-shop-id="'+s.id+'" title="删除该店铺">×</button>'+
+          '</span></div>' + recordsHtml;
+      }).join('');
+
+      return '<div class="platform-block" data-platform-id="'+p.id+'">'+
+        '<div class="platform-head">'+
+          '<span class="platform-icon">'+esc(p.name.slice(0,1))+'</span>'+
+          '<input class="platform-name-input" type="text" value="'+esc(p.name)+'" data-platform-name="'+p.id+'" aria-label="平台名称">'+
+          '<span class="platform-meta">'+p.shops.length+' 家店铺</span>'+
+          '<span class="platform-actions">'+
+            '<button class="btn btn-ghost small" data-action="addShop" data-platform-id="'+p.id+'">＋ 添加店铺</button>'+
+            '<button class="icon-btn" data-action="delPlatform" data-platform-id="'+p.id+'" title="删除该平台">×</button>'+
+          '</span></div>'+
+        '<div>'+(shopsHtml || '<div class="empty-cell">暂无店铺，点击「添加店铺」开始</div>')+'</div></div>';
+    }).join('');
+  }
+
+  function renderSummary(){
+    var t = sumOf(flatten().filter(match));
+    var cards = [
+      {label:"总收入",value:fmt(t.revenue),bar:"#1f2937"},
+      {label:"总成本（商品）",value:fmt(t.productCost),bar:"#6b7280"},
+      {label:"总费用",value:fmt(t.fees),bar:"#98a2b3"},
+      {label:"总净利润",value:fmt(t.profit),bar:"#fff",hl:true,pos:t.profit>=0},
+      {label:"总净利润率",value:pct(t.margin),bar:"#fff",hl:true,pos:t.margin>=0}
+    ];
+    document.getElementById("summary").innerHTML = cards.map(function(c){
+      return '<div class="stat'+(c.hl?' highlight':'')+'" style="--bar:'+c.bar+'">'+
+        '<div class="label">'+c.label+'</div>'+
+        '<div class="value"'+(c.hl&&!c.pos?' style="color:#a8f0cd"':'')+'>'+c.value+'</div></div>';
+    }).join("");
+  }
+
+  function renderDetail(){
+    var items = flatten().filter(match);
+    var body = document.getElementById("detailBody");
+    var foot = document.getElementById("detailFoot");
+    document.getElementById("detailCount").textContent = items.length + " 条";
+
+    document.querySelector("#detailTable thead tr").innerHTML =
+      '<th>平台</th><th>店铺</th><th>年份</th><th>月份</th><th>销售收入</th><th>商品成本</th>'+
+      state.feeFields.map(function(f){ return '<th>'+esc(f.name)+'</th>'; }).join('')+
+      '<th>费用合计</th><th>净利润</th><th>净利率</th>';
+
+    if(!items.length){
+      body.innerHTML = '<tr class="empty-row"><td colspan="'+(9+state.feeFields.length)+'">当前筛选条件下暂无记录</td></tr>';
+      foot.innerHTML = "";
+      return;
+    }
+    body.innerHTML = items.map(function(it){
+      var c = it.calc;
+      return '<tr><td>'+esc(it.platform.name)+'</td><td>'+esc(it.shop.name)+'</td>'+
+        '<td>'+esc(it.record.year)+'</td><td>'+esc(it.record.month)+' 月</td>'+
+        '<td>'+fmt(c.revenue)+'</td><td>'+fmt(c.productCost)+'</td>'+
+        state.feeFields.map(function(f){ return '<td>'+fmt(num(feeValue(it.record,f.id)))+'</td>'; }).join('')+
+        '<td>'+fmt(c.fees)+'</td>'+
+        '<td class="'+cls(c.profit)+'">'+fmt(c.profit)+'</td>'+
+        '<td class="'+cls(c.margin)+'">'+pct(c.margin)+'</td></tr>';
+    }).join("");
+
+    var t = sumOf(items);
+    var feeTotals = state.feeFields.map(function(f){
+      return items.reduce(function(a,it){ return a + num(feeValue(it.record,f.id)); },0);
+    });
+    foot.innerHTML = '<tr><td colspan="4">合计（'+items.length+' 条）</td>'+
+      '<td>'+fmt(t.revenue)+'</td><td>'+fmt(t.productCost)+'</td>'+
+      feeTotals.map(function(v){ return '<td>'+fmt(v)+'</td>'; }).join('')+
+      '<td>'+fmt(t.fees)+'</td>'+
+      '<td class="'+cls(t.profit)+'">'+fmt(t.profit)+'</td>'+
+      '<td class="'+cls(t.margin)+'">'+pct(t.margin)+'</td></tr>';
+  }
+
+  function refreshDerived(){
+    listEl.querySelectorAll("tr[data-rec-id]").forEach(function(tr){
+      var ctx = findRecord(tr.dataset.recId);
+      if(!ctx) return;
+      var c = calc(ctx.record);
+      tr.querySelector(".calc-fees").textContent = fmt(c.fees);
+      var pf = tr.querySelector(".calc-profit");
+      pf.textContent = fmt(c.profit); pf.className = "calc-profit " + cls(c.profit);
+      var mg = tr.querySelector(".calc-margin");
+      mg.textContent = pct(c.margin); mg.className = "calc-margin " + cls(c.margin);
+    });
+    listEl.querySelectorAll(".shop-row[data-shop-id]").forEach(function(row){
+      var ctx = findShop(row.dataset.shopId);
+      if(!ctx) return;
+      var visible = ctx.shop.records.filter(function(r){ return matchRecord(r, ctx.platform.id); });
+      var total = visible.reduce(function(a,r){ return a + calc(r).profit; }, 0);
+      var el = row.querySelector(".shop-stat");
+      if(el) el.textContent = shopStatText(visible.length, total);
+    });
+    renderSummary(); renderDetail(); save();
+  }
+
+  function refreshAll(){
+    if(filter.platform !== "all" && !findPlatform(filter.platform)) filter.platform = "all";
+    var years = flatten().map(function(it){ return String(it.record.year); });
+    if(filter.year !== "all" && years.indexOf(filter.year) < 0) filter.year = "all";
+    pending = {platform:filter.platform, year:filter.year, month:filter.month};
+    renderFilterOptions(); renderPlatforms(); renderSummary(); renderDetail(); save();
+  }
+
+  function handleInput(e){
+    var t = e.target;
+    if(t.dataset.shopName !== undefined){
+      var sc = findShop(t.dataset.shopName);
+      if(sc){
+        sc.shop.name = t.value;
+        // 同一店铺在表格里有多条记录，名称输入框同步；店铺行标题与明细表同步
+        var sid = sc.shop.id;
+        listEl.querySelectorAll('input[data-shop-name="'+sid+'"]').forEach(function(inp){
+          if(inp !== t) inp.value = t.value;
+        });
+        var label = listEl.querySelector('[data-shop-label="'+sid+'"]');
+        if(label) label.textContent = t.value;
+        renderDetail(); save();
+      }
+      return;
+    }
+    if(t.dataset.platformName !== undefined){
+      var pc = findPlatform(t.dataset.platformName);
+      if(pc){ pc.name = t.value; renderFilterOptions(); renderDetail(); save(); }
+      return;
+    }
+    if(t.dataset.field){
+      var tr = t.closest("tr[data-rec-id]");
+      if(!tr) return;
+      var ctx = findRecord(tr.dataset.recId);
+      if(!ctx) return;
+      var df = t.dataset.field;
+      if(df.indexOf("fee:") === 0){
+        var fid = df.slice(4);
+        if(!ctx.record.fees) ctx.record.fees = {};
+        ctx.record.fees[fid] = t.value;
+      }else{
+        ctx.record[df] = t.value;
+      }
+      if(df === "year" || df === "month"){
+        renderFilterOptions(); renderSummary(); renderDetail(); save();
+      }else{
+        refreshDerived();
+      }
+    }
+  }
+
+  listEl.addEventListener("input", handleInput);
+  listEl.addEventListener("change", function(e){ if(e.target.tagName === "SELECT") handleInput(e); });
+
+  listEl.addEventListener("click", function(e){
+    var btn = e.target.closest("[data-action]");
+    if(!btn) return;
+    var action = btn.dataset.action;
+
+    if(action === "toggle"){
+      expanded[btn.dataset.shopId] = !expanded[btn.dataset.shopId];
+      renderPlatforms();
+    }else if(action === "addShop"){
+      var p = findPlatform(btn.dataset.platformId);
+      if(p){
+        var s = newShop("店铺 " + (p.shops.length + 1));
+        p.shops.push(s); expanded[s.id] = true; refreshAll();
+      }
+    }else if(action === "delShop"){
+      if(!confirm("确定删除该店铺及其全部年月记录吗？")) return;
+      var ctx = findShop(btn.dataset.shopId);
+      if(ctx){
+        ctx.platform.shops = ctx.platform.shops.filter(function(s){ return s.id !== ctx.shop.id; });
+        refreshAll();
+      }
+    }else if(action === "delPlatform"){
+      if(!confirm("确定删除该平台及其下所有店铺和记录吗？")) return;
+      state.platforms = state.platforms.filter(function(p){ return p.id !== btn.dataset.platformId; });
+      refreshAll();
+    }else if(action === "addRecord"){
+      var ctx2 = findShop(btn.dataset.shopId);
+      if(ctx2){
+        var now = new Date(), y = now.getFullYear(), m = now.getMonth()+1, guard = 0;
+        while(guard++ < 240 && ctx2.shop.records.some(function(r){ return (+r.year===y && +r.month===m); })){
+          m++; if(m > 12){ m = 1; y++; }
+        }
+        ctx2.shop.records.push(newRecord(y,m));
+        expanded[ctx2.shop.id] = true;
+        refreshAll();
+      }
+    }else if(action === "delRecord"){
+      if(!confirm("确定删除这条年月记录吗？")) return;
+      var ctx3 = findRecord(btn.dataset.recId);
+      if(ctx3){
+        ctx3.shop.records = ctx3.shop.records.filter(function(r){ return r.id !== btn.dataset.recId; });
+        refreshAll();
+      }
+    }
+  });
+
+  function syncPending(){
+    pending.platform = document.getElementById("fPlatform").value;
+    pending.year = document.getElementById("fYear").value;
+    pending.month = document.getElementById("fMonth").value;
+  }
+  document.getElementById("fPlatform").addEventListener("change", syncPending);
+  document.getElementById("fYear").addEventListener("change", syncPending);
+  document.getElementById("fMonth").addEventListener("change", syncPending);
+  document.getElementById("searchBtn").addEventListener("click", function(){
+    syncPending();
+    if(pending.platform !== "all" && !findPlatform(pending.platform)) pending.platform = "all";
+    var years = flatten().map(function(it){ return String(it.record.year); });
+    if(pending.year !== "all" && years.indexOf(pending.year) < 0) pending.year = "all";
+    filter = {platform:pending.platform, year:pending.year, month:pending.month};
+    refreshAll();
+  });
+  document.getElementById("clearFilterBtn").addEventListener("click", function(){
+    pending = {platform:"all", year:"all", month:"all"};
+    filter = {platform:"all", year:"all", month:"all"};
+    refreshAll();
+  });
+  document.getElementById("addPlatformBtn").addEventListener("click", function(){
+    var p = newPlatform("平台 " + (state.platforms.length + 1));
+    p.shops.push(newShop("店铺 1"));
+    state.platforms.push(p); refreshAll();
+  });
+  document.getElementById("resetBtn").addEventListener("click", function(){
+    if(!confirm("确定清空全部平台、店铺和记录并重置吗？此操作不可撤销。")) return;
+    state = {feeFields:DEFAULT_FEE_FIELDS.map(function(f){ return {id:f.id,name:f.name}; }), platforms:[demoPlatform()]};
+    filter = {platform:"all", year:"all", month:"all"};
+    expanded = {};
+    try{ localStorage.removeItem(KEY); localStorage.removeItem(OLD_KEY); }catch(e){}
+    refreshAll();
+  });
+
+  // ===== 全局费用项管理 =====
+  var fieldModal = document.getElementById("fieldModal");
+  var draftFields = null;
+
+  // 重绘前把已输入的名称写回草稿，避免改名后继续增删导致输入丢失
+  function syncDraftNames(){
+    if(!draftFields) return;
+    draftFields.forEach(function(f){
+      var input = fieldModal.querySelector('[data-draft-name="'+f.id+'"]');
+      if(input) f.name = input.value;
+    });
+  }
+  function renderDraftFields(){
+    document.getElementById("fieldList").innerHTML = draftFields.map(function(f,i){
+      return '<div class="field-row">'+
+        '<span class="field-index">'+(i+1)+'</span>'+
+        '<input class="field-name" type="text" maxlength="24" value="'+esc(f.name)+'" data-draft-name="'+esc(f.id)+'" aria-label="费用项名称">'+
+        '<button class="icon-btn" data-draft-del="'+esc(f.id)+'" title="删除该费用项">×</button>'+
+      '</div>';
+    }).join('') || '<div class="empty-cell">暂无费用项，点击下方「新增费用项」添加</div>';
+  }
+  function openFieldModal(){
+    draftFields = (state.feeFields||[]).map(function(f){ return {id:f.id,name:f.name}; });
+    document.getElementById("fieldErr").textContent = "";
+    renderDraftFields();
+    fieldModal.hidden = false;
+    document.body.style.overflow = "hidden";
+    var first = fieldModal.querySelector(".field-name");
+    if(first) first.focus();
+  }
+  function closeFieldModal(){
+    fieldModal.hidden = true;
+    draftFields = null;
+    document.body.style.overflow = "";
+  }
+  function applyFieldChanges(){
+    var oldIds = (state.feeFields||[]).map(function(f){ return f.id; });
+    var kept = {}, removed = [];
+    draftFields.forEach(function(f){ kept[f.id] = true; });
+    oldIds.forEach(function(id){ if(!kept[id]) removed.push(id); });
+
+    // 全平台全店铺同步：删除项清除其数据；保留项数据原样；新增项补空值
+    state.platforms.forEach(function(p){
+      p.shops.forEach(function(s){
+        s.records.forEach(function(r){
+          if(!r.fees) r.fees = {};
+          removed.forEach(function(id){
+            delete r.fees[id];
+            if(Object.prototype.hasOwnProperty.call(r,id)) delete r[id];
+          });
+          draftFields.forEach(function(f){
+            if(!Object.prototype.hasOwnProperty.call(r.fees,f.id)) r.fees[f.id] = "";
+          });
+        });
+      });
+    });
+    state.feeFields = draftFields.map(function(f){ return {id:f.id,name:f.name}; });
+    closeFieldModal();
+    refreshAll();
+  }
+
+  document.getElementById("manageFieldsBtn").addEventListener("click", openFieldModal);
+  document.getElementById("closeFieldModal").addEventListener("click", closeFieldModal);
+  document.getElementById("cancelFieldsBtn").addEventListener("click", closeFieldModal);
+  fieldModal.addEventListener("click", function(e){
+    if(e.target === fieldModal){ closeFieldModal(); return; }
+    var del = e.target.closest("[data-draft-del]");
+    if(!del) return;
+    syncDraftNames();
+    var id = del.getAttribute("data-draft-del");
+    var f = draftFields.filter(function(x){ return x.id === id; })[0];
+    if(f && !confirm("删除「"+f.name+"」将清除所有平台、所有店铺该费用项的数据，确定删除吗？")) return;
+    draftFields = draftFields.filter(function(x){ return x.id !== id; });
+    document.getElementById("fieldErr").textContent = "";
+    renderDraftFields();
+  });
+  document.addEventListener("keydown", function(e){
+    if(e.key === "Escape" && !fieldModal.hidden) closeFieldModal();
+  });
+  document.getElementById("addFieldBtn").addEventListener("click", function(){
+    syncDraftNames();
+    var name = "新费用项";
+    var i = 2;
+    while(draftFields.some(function(f){ return f.name === name; })) name = "新费用项" + (i++);
+    draftFields.push({id:uid(), name:name});
+    document.getElementById("fieldErr").textContent = "";
+    renderDraftFields();
+    var inputs = fieldModal.querySelectorAll(".field-name");
+    if(inputs.length){ var last = inputs[inputs.length-1]; last.focus(); last.select(); }
+  });
+  document.getElementById("saveFieldsBtn").addEventListener("click", function(){
+    var names = [], err = document.getElementById("fieldErr");
+    for(var i=0;i<draftFields.length;i++){
+      var f = draftFields[i];
+      var input = fieldModal.querySelector('[data-draft-name="'+f.id+'"]');
+      if(input) f.name = input.value.trim();
+      if(!f.name){ err.textContent = "第 "+(i+1)+" 项名称不能为空"; return; }
+      var lower = f.name.toLowerCase();
+      if(names.indexOf(lower) >= 0){ err.textContent = "费用项名称不能重复：「"+f.name+"」"; return; }
+      names.push(lower);
+    }
+    err.textContent = "";
+    applyFieldChanges();
+  });
+
+  // 汇总栏吸顶状态：仅在真正吸附到顶部时加阴影，初始状态保持平铺
+  var stickyBar = document.getElementById("topSticky");
+  function updateStickyState(){
+    if(!stickyBar) return;
+    stickyBar.classList.toggle("is-stuck", stickyBar.getBoundingClientRect().top <= 0);
+  }
+  window.addEventListener("scroll", updateStickyState, {passive:true});
+  window.addEventListener("resize", updateStickyState);
+  updateStickyState();
+
+  if(state.platforms.length && state.platforms[0].shops.length){
+    expanded[state.platforms[0].shops[0].id] = true;
+  }
+  refreshAll();
+})();
+</script>
+</body>
+</html>

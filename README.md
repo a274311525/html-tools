@@ -10,6 +10,8 @@ html-tools/
 ├── README.md                    # 本说明
 ├── drink-log/
 │   └── index.html               # 喝酒登记表
+├── profit-calculator/
+│   └── index.html               # 多平台经营利润计算器
 └── reno-tracker/
     ├── index.html               # 装修开支记录与统计系统
     ├── manifest.webmanifest     # PWA 配置
@@ -20,6 +22,7 @@ html-tools/
 ## 访问地址（启用 Pages 后）
 
 - 喝酒登记：`https://a274311525.github.io/html-tools/drink-log/`
+- 利润计算：`https://a274311525.github.io/html-tools/profit-calculator/`
 - 装修开支：`https://a274311525.github.io/html-tools/reno-tracker/`
 
 ## 系统与数据契约
@@ -30,6 +33,11 @@ html-tools/
 - 记录结构：`{ "YYYY-MM-DD": { persons: string[], reason: "自己原因"|"其他原因", note: string } }`
 - 日期即主键，同一天一条记录，重复登记覆盖
 - 必填：`persons`、`reason`
+
+### 多平台经营利润计算器
+
+- 存储键：`profit-calc-v2`（当前）、`profit-calc-data-v1`（旧版迁移读取）
+- 单文件、无外部资源依赖；数据只存浏览器本地
 
 ### 装修开支记录与统计系统
 
@@ -68,7 +76,7 @@ html-tools/
 
 ## 关键注意事项
 
-1. 所有页面同属 `a274311525.github.io` 这一 origin，localStorage 空间共享；当前前缀 `drinkLog.*` 与 `reno_*` 不冲突，新增工具必须使用独立前缀。
+1. 所有页面同属 `a274311525.github.io` 这一 origin，localStorage 空间共享；当前前缀 `drinkLog.*`、`profit-calc-*`、`reno_*` 互不冲突，新增工具必须使用独立前缀。
 2. 数据只存各设备浏览器本地，不跨设备同步。装修系统有 JSON 导入导出，喝酒登记表暂无。
 3. 目录名与文件名保持 ASCII，避免链接编码问题；每个页面以 `index.html` 作为入口，链接无后缀。
 4. 更新文件后手机可能缓存旧版，用版本号查询参数或清缓存验证。
