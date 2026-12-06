@@ -8,6 +8,8 @@
 html-tools/
 ├── .nojekyll                    # 阻止 Jekyll 处理，空文件
 ├── README.md                    # 本说明
+├── account-manager/
+│   └── index.html               # 多平台账号管理系统（内嵌 SheetJS，导出 Excel）
 ├── drink-log/
 │   └── index.html               # 喝酒登记表
 ├── profit-calculator/
@@ -21,6 +23,7 @@ html-tools/
 
 ## 访问地址（启用 Pages 后）
 
+- 账号管理：`https://a274311525.github.io/html-tools/account-manager/`
 - 喝酒登记：`https://a274311525.github.io/html-tools/drink-log/`
 - 利润计算：`https://a274311525.github.io/html-tools/profit-calculator/`
 - 装修开支：`https://a274311525.github.io/html-tools/reno-tracker/`
@@ -33,6 +36,11 @@ html-tools/
 - 记录结构：`{ "YYYY-MM-DD": { persons: string[], reason: "自己原因"|"其他原因", note: string } }`
 - 日期即主键，同一天一条记录，重复登记覆盖
 - 必填：`persons`、`reason`
+
+### 多平台账号管理系统
+
+- 存储键：`mpam_data_v1`（数据）、`mpam_columns_v1`（列定义）、`mpam_col_order_v1`（列顺序）、`mpam_col_widths_v1`（列宽）
+- 单文件内嵌 SheetJS（约 934 KB），无外部网络依赖，支持导出 Excel；数据只存浏览器本地
 
 ### 多平台经营利润计算器
 
@@ -76,7 +84,7 @@ html-tools/
 
 ## 关键注意事项
 
-1. 所有页面同属 `a274311525.github.io` 这一 origin，localStorage 空间共享；当前前缀 `drinkLog.*`、`profit-calc-*`、`reno_*` 互不冲突，新增工具必须使用独立前缀。
+1. 所有页面同属 `a274311525.github.io` 这一 origin，localStorage 空间共享；当前前缀 `mpam_*`、`drinkLog.*`、`profit-calc-*`、`reno_*` 互不冲突，新增工具必须使用独立前缀。
 2. 数据只存各设备浏览器本地，不跨设备同步。装修系统有 JSON 导入导出，喝酒登记表暂无。
 3. 目录名与文件名保持 ASCII，避免链接编码问题；每个页面以 `index.html` 作为入口，链接无后缀。
 4. 更新文件后手机可能缓存旧版，用版本号查询参数或清缓存验证。
