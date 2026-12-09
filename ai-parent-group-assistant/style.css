@@ -39,3 +39,6 @@ input[type=file]{width:100%;font-size:.875rem}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(67px + env(safe-area-inset-bottom));width:max-content;max-width:calc(100% - 30px);background:#173e33;color:#fff;padding:9px 14px;border-radius:12px;z-index:3}
 
 #reminder-content{white-space:pre-line;overflow-wrap:anywhere}
+.time-hint{font-size:.875rem;color:var(--muted);margin:5px 0 0}
+#system-status{min-height:1.4em}
+#system-help p{margin:4px 0 10px}

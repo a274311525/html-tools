@@ -1,8 +1,8 @@
-const cacheName = 'parent-assistant-v1';
-const appShell = ['./','./index.html','./style.css','./app.js','./organize.js',
+const cacheName = 'parent-assistant-v2';
+const appShell = ['./','./index.html','./style.css?v=2','./app.js?v=2','./organize.js?v=2',
   './manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(appShell)));
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(appShell)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(names => Promise.all(names

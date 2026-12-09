@@ -1,4 +1,5 @@
 const categories = [
+  ['考试', /考试|测验|听写|小测|统考|月考|期中考|期末考/],
   ['作业', /作业|练习|背诵|订正|复习|预习|抄写|朗读|打卡/],
   ['交材料', /提交|上交|上传|签字|回执|表格|登记|交费|缴费/],
   ['带物品', /请带|带上|携带|带好|带来|准备|自备|穿校服/],
@@ -23,9 +24,9 @@ function makeDate(year, month, day) {
 }
 
 function deadlineFrom(source, date) {
-  const mentions = [...source.matchAll(/(?:(\d{4})[年/-])?(\d{1,2})[月/-](\d{1,2})(?:日|号)?|今天|今晚|明天|明晚|后天/g)];
+  const mentions = [...source.matchAll(/(?:(\d{4})[年/-])?(\d{1,2})[月/-](\d{1,2})(?:日|号)?|今天|今晚|明天|明早|明晚|后天/g)];
   const timeMatches = [...source.matchAll(/(凌晨|早上|上午|中午|下午|傍晚|晚上|晚)?\s*(\d{1,2})(?:[:：](\d{2})|[点时](?:(半)|(\d{1,2})分?)?)/g)];
-  if (mentions.length !== 1 || timeMatches.length > 1) return {day:'', time:''};
+  if (mentions.length !== 1) return {day:'', time:''};
   const match = mentions[0];
   let day;
   if (match[2]) {
@@ -37,8 +38,8 @@ function deadlineFrom(source, date) {
   }
   if (!day) return {day:'', time:''};
   const time = timeMatches[0];
-  if (!time) return {day:localDate(day), time:''};
-  const period = time[1] || (/今晚|明晚/.test(match[0]) ? '晚上' : '');
+  if (!time || timeMatches.length > 1) return {day:localDate(day), time:''};
+  const period = time[1] || ({今晚:'晚上',明晚:'晚上',明早:'早上'}[match[0]] || '');
   let hour = Number(time[2]);
   const minute = Number(time[3] || (time[4] ? 30 : time[5]) || 0);
   if (!period && !time[3] && hour < 12) return {day:localDate(day), time:''};
@@ -55,7 +56,7 @@ export function signature(source) {
 }
 
 export function organize(text, referenceDate) {
-  const lines = text.split(/[\r\n。；;！？]+/)
+  const lines = text.split(/[\r\n。；;！？]+|[，,、]\s*(?=(?:另外[，,]?\s*)?(?:今天|今晚|明天|明早|明晚|后天|\d{1,2}月\d{1,2}日)[^，,\r\n。；;！？]{0,28}(?:考试|测验|听写|小测|统考|月考|期中考|期末考))/)
     .map(line => line.replace(/^\s*(?:[•·●]|\d{1,2}[、.)）])\s*/, '').trim())
     .filter(Boolean);
   const tasks = [];
@@ -79,4 +80,15 @@ export function organize(text, referenceDate) {
       ...deadlineFrom(lines[0], referenceDate)});
   }
   return tasks;
+}
+
+export function dateOnlyReminder(task, now, review) {
+  if (!task.day || task.time) return null;
+  const today = localDate(now);
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12);
+  if (task.day === today) return {key:'date|' + task.id + '|' + task.day + '|today', label:'今天'};
+  if (task.day === localDate(tomorrow) && now >= dateTime(today, review)) {
+    return {key:'date|' + task.id + '|' + task.day + '|eve', label:'明天'};
+  }
+  return null;
 }

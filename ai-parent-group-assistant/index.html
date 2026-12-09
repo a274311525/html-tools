@@ -8,8 +8,8 @@
 <title>AI 家长群助手</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
-<link rel="stylesheet" href="./style.css">
-<script type="module" src="./app.js"></script>
+<link rel="stylesheet" href="./style.css?v=2">
+<script type="module" src="./app.js?v=2"></script>
 </head>
 <body>
 <header class="masthead">
@@ -41,14 +41,21 @@
     <div class="section-head"><h2 id="settings-title">提醒设置</h2></div>
     <div class="card settings-card">
       <label class="setting"><span>网页内提醒</span><input type="checkbox" id="alerts"></label>
-      <label class="setting"><span>截止前提醒</span><select id="lead"><option value="15">15 分钟</option><option value="60">1 小时</option><option value="180">3 小时</option><option value="1440">1 天</option></select></label>
+      <label class="setting"><span>有时间的事项提前提醒</span><select id="lead"><option value="15">15 分钟</option><option value="60">1 小时</option><option value="180">3 小时</option><option value="1440">1 天</option></select></label>
       <label class="setting"><span>每天回顾未完成事项</span><input type="time" id="review"></label>
+      <p>只有日期的事项会在前一晚的回顾时段提醒，当天打开网页时再提醒。</p>
+      <button type="button" id="test-page-reminder" class="secondary">测试网页内提醒</button>
     </div>
     <div class="card settings-card">
       <h3>手机系统通知</h3>
-      <p>可到系统通知栏测试。当前在网页运行时提醒，关闭网页后的后台推送尚未接通。</p>
+      <p>授权后可测试手机通知栏。网页运行时才能提醒。关闭网页后的后台推送尚未接通。</p>
       <button type="button" id="test-notification" class="secondary">授权并测试</button>
       <p id="system-status" role="status"></p>
+      <details id="system-help"><summary>去哪里开通知权限</summary>
+        <p>安卓 Chrome：打开本网页，点地址栏旁的站点图标 → 权限 → 通知。也可在 Chrome 右上角菜单 → 设置 → 网站设置 → 通知里查找。</p>
+        <p>手机还需允许该浏览器发送通知。可进入手机设置 → 应用 → 对应浏览器 → 通知。微信内打开时，可用右上角菜单选择在浏览器打开。</p>
+        <p>iPhone：用 Safari 打开，点分享 → 添加到主屏幕，再从主屏幕进入网页授权。</p>
+      </details>
     </div>
     <div class="card settings-card">
       <h3>微信通知</h3><p>待接入具备消息权限的微信渠道。</p>
@@ -83,8 +90,9 @@
   <form id="edit-form">
     <div class="section-head"><h2>编辑待办</h2><button type="button" class="quiet" data-close="edit-dialog">关闭</button></div>
     <label for="edit-title">事项</label><textarea id="edit-title" rows="4" maxlength="500" required></textarea>
-    <label for="edit-deadline">截止日期</label><input id="edit-deadline" type="date">
-    <label for="edit-time">截止时间</label><input id="edit-time" type="time">
+    <label for="edit-deadline">事项日期</label><input id="edit-deadline" type="date">
+    <label for="edit-time">具体时间</label><input id="edit-time" type="time">
+    <p class="hint">原文只给日期时，可先留空。确认具体时间后再补填。</p>
     <p id="edit-status" role="status"></p>
     <button type="submit" class="primary">保存修改</button>
   </form>

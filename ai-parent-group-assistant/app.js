@@ -1,4 +1,4 @@
-import {dateTime, localDate, organize, signature} from './organize.js';
+import {dateOnlyReminder, dateTime, localDate, organize, signature} from './organize.js?v=2';
 
 const $ = id => document.getElementById(id);
 const storageKey = 'parent-group-assistant-v1';
@@ -11,6 +11,8 @@ let toastTimer;
 let reading = false;
 let ocrScript;
 let registration;
+let workerReady;
+let testingNotification = false;
 const dateLabel = new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'long'});
 
 function node(tag, value, className) {
@@ -57,8 +59,9 @@ function selectTab(tab) {
 
 function card(task) {
   const today = localDate();
-  const dateType = /活动|课程变动/.test(task.category) && !/截止|最迟|前提交|前报名/.test(task.source) ? '安排' : '截止';
-  const deadline = task.day ? dateType + ' ' + task.day + (task.time ? ' ' + task.time : ' · 时间待核对') : dateType + '待核对';
+  const dateType = task.category === '考试' ? '考试日期' :
+    /活动|课程变动/.test(task.category) && !/截止|最迟|前提交|前报名/.test(task.source) ? '安排' : '截止';
+  const deadline = task.day ? dateType + ' ' + task.day + (task.time ? ' ' + task.time : '') : dateType + '待核对';
   const late = !task.done && task.day &&
     (task.day < today || (task.time && dateTime(task.day,task.time) <= new Date()));
   const box = node('article',null,'card');
@@ -72,6 +75,9 @@ function card(task) {
   const meta = node('p',null,'task-meta');
   meta.append(node('span',task.category,'category'),node('span',deadline,late ? 'deadline late' : 'deadline'));
   info.append(meta,node('h3',task.title));
+  if (!task.done && task.day && !task.time) {
+    info.append(node('p','原文没有明确几点。先按日期提醒，确认后可补充时间。','time-hint'));
+  }
   top.append(toggle,info);
   const bottom = node('div',null,'task-foot');
   const source = node('details');
@@ -79,7 +85,7 @@ function card(task) {
   source.append(node('summary','查看原文'),
     node('p',task.source,'source'));
   if (imported) source.append(node('p','通知日期 ' + imported.reference + ' · 导入日期 ' + imported.day));
-  const edit = node('button','编辑','quiet');
+  const edit = node('button',task.day && !task.time ? '补充时间' : '编辑','quiet');
   edit.onclick = () => {
     editing = task.id;
     $('edit-title').value = task.title;
@@ -105,7 +111,8 @@ function render() {
   const filter = $('task-filter').value;
   const shown = filter === 'active' ? active :
     sorted(filter === 'done' ? state.tasks.filter(task => task.done) : state.tasks);
-  const brief = active.filter(task => task.imported === day || (task.day && task.day <= day));
+  const brief = active.filter(task => task.imported === day || (task.day && task.day <= day) ||
+    dateOnlyReminder(task,now,state.settings.review));
   $('today').textContent = dateLabel.format(now);
   $('overview').textContent = state.tasks.length ? active.length + ' 项待完成' : '把老师通知整理成待办。';
   $('brief').replaceChildren(...(brief.length ? brief.map(card) : [
@@ -128,7 +135,6 @@ function render() {
   $('alerts').checked = state.settings.alerts;
   $('lead').value = state.settings.lead;
   $('review').value = state.settings.review;
-  $('system-status').textContent = state.settings.system ? '系统通知已启用。' : '';
 }
 
 function importNotice(raw, reference) {
@@ -153,7 +159,34 @@ function importNotice(raw, reference) {
   }).map(task => ({...task,id:crypto.randomUUID(),importId:id,imported:day,done:false}));
   if (!commit({...state,imports:[...imports,{id,text,day,reference,count:tasks.length}],
     tasks:[...state.tasks,...tasks]})) return {message:'保存失败。'};
-  return {ok:true,message:'已保存，新增 ' + tasks.length + ' 项待办。'};
+  const missingTimes = tasks.filter(task => task.day && !task.time).length;
+  return {ok:true,message:'已保存 ' + tasks.length + ' 项待办。' +
+    (missingTimes ? missingTimes + ' 项只有日期，可先按日期提醒。' : '')};
+}
+
+function recoverImportedExams() {
+  if (state.examImportVersion === 2 || !saved?.imports?.length) return;
+  const tasks = [...state.tasks];
+  const today = localDate();
+  const activeDates = new Set();
+  for (const item of state.imports) {
+    let count = 0;
+    for (const exam of organize(item.text,dateTime(item.reference,'12:00'))) {
+      if (exam.category !== '考试' || !exam.day || exam.day < today) continue;
+      const key = signature(exam.source);
+      const index = tasks.findIndex(task => task.importId === item.id && signature(task.source) === key);
+      if (index >= 0) {
+        tasks[index] = {...tasks[index],category:'考试'};
+      } else if (!tasks.some(task => task.day === exam.day && signature(task.source) === key)) {
+        tasks.push({...exam,id:crypto.randomUUID(),importId:item.id,imported:item.day,done:false});
+        count++;
+      }
+    }
+    if (count) activeDates.add(item.id);
+  }
+  const imports = state.imports.map(item => activeDates.has(item.id) ?
+    {...item,count:tasks.filter(task => task.importId === item.id).length} : item);
+  commit({...state,examImportVersion:2,tasks,imports});
 }
 
 document.querySelectorAll('[data-tab]').forEach(control =>
@@ -188,11 +221,14 @@ $('edit-form').onsubmit = event => {
   const day = $('edit-deadline').value;
   const time = $('edit-time').value;
   if (!title || (!day && time)) {
-    $('edit-status').textContent = '请填写事项，有截止时间时也要填写日期。';
+    $('edit-status').textContent = '请填写事项。填了具体时间时，也要填写日期。';
     return;
   }
   if (commit({...state,tasks:state.tasks.map(task =>
-    task.id === editing ? {...task,title,day,time} : task)})) $('edit-dialog').close();
+    task.id === editing ? {...task,title,day,time} : task)})) {
+    $('edit-dialog').close();
+    checkReminders();
+  }
 };
 
 function loadOcr() {
@@ -289,23 +325,74 @@ $('clear-data').onclick = () => {
     if (commit({...state,imports:[],tasks:[],seen:[]})) toast('本机记录已清空。');
   }
 };
+function notificationStatus(message, help = false) {
+  $('system-status').textContent = message;
+  if (help) $('system-help').open = true;
+}
+
+function notificationSupported() {
+  return window.isSecureContext && 'serviceWorker' in navigator &&
+    typeof window.Notification?.requestPermission === 'function';
+}
+
+if (!notificationSupported()) notificationStatus('当前浏览器不支持网页系统通知。请查看下方的授权步骤。');
+else if (Notification.permission === 'denied') notificationStatus('本站通知已被拦截，可在浏览器的网站权限里重新允许。');
+else if (state.settings.system && Notification.permission === 'granted') notificationStatus('已授权，可再次测试。');
+else notificationStatus('点击按钮检查通知权限并发送测试。');
+
+function waitForNotification(promise, ms, fallback) {
+  let timer;
+  return Promise.race([promise,new Promise(resolve => { timer = setTimeout(resolve,ms,fallback); })])
+    .finally(() => clearTimeout(timer));
+}
+
+$('test-page-reminder').onclick = () => {
+  $('reminder-content').textContent = '网页内提醒测试。如果看到了这个弹窗，网页提醒可以使用。';
+  $('reminder-dialog').showModal();
+};
+
 $('test-notification').onclick = async () => {
-  const feedback = $('system-status');
-  if (!('Notification' in window) || !registration) {
-    feedback.textContent = '当前浏览器无法使用系统通知。iPhone 请先在 Safari 添加到主屏幕。';
+  if (testingNotification) return;
+  if (!notificationSupported()) {
+    notificationStatus('当前浏览器不支持网页系统通知。可用下方步骤换浏览器，也可先测试网页内提醒。',true);
     return;
   }
+  if (Notification.permission === 'denied') {
+    notificationStatus('本站通知权限已关闭。请在浏览器的网站权限里开启后重试。',true);
+    return;
+  }
+  testingNotification = true;
+  $('test-notification').disabled = true;
+  notificationStatus('正在检查浏览器通知权限…');
   try {
-    const permission = await Notification.requestPermission();
+    // Keep the permission request in the tap handler, before waiting on the service worker.
+    const permission = Notification.permission === 'granted' ? 'granted' :
+      await waitForNotification(Notification.requestPermission(),12000,'timeout');
     if (permission !== 'granted') {
-      feedback.textContent = '系统通知未授权。可到系统设置检查通知权限。';
+      notificationStatus(permission === 'denied' ? '本站通知权限已关闭，请按下方步骤开启。' :
+        '浏览器没有授予通知权限。请检查地址栏的提示或下方的网站权限设置。',true);
       return;
     }
-    await registration.showNotification('家长助手 · 通知测试',{
-      body:'手机已收到测试通知。',icon:'./icon-192.png',tag:'parent-test'
-    });
-    if (settings({system:true})) feedback.textContent = '测试通知已发送，请查看手机通知栏。';
-  } catch { feedback.textContent = '测试通知发送失败，请检查浏览器权限。'; }
+    notificationStatus('浏览器已授权，正在准备测试通知…');
+    const ready = registration || await waitForNotification(workerReady,6000,null);
+    if (!ready) {
+      notificationStatus('已授权，但浏览器的通知服务未启动。请刷新网页后重试。',true);
+      return;
+    }
+    const sent = await waitForNotification(ready.showNotification('家长助手 · 通知测试',{
+      body:'这是一条家长助手测试通知。',icon:new URL('./icon-192.png',location.href).href,tag:'parent-test'
+    }).then(() => true),6000,false);
+    if (!sent) {
+      notificationStatus('浏览器未确认发送测试通知。请查看下方的权限设置。',true);
+      return;
+    }
+    if (settings({system:true})) notificationStatus('浏览器已发送测试通知。若通知栏没有出现，请检查手机是否允许此浏览器发通知。',true);
+  } catch {
+    notificationStatus('系统通知测试失败。请检查下方网站权限和手机浏览器通知开关。',true);
+  } finally {
+    testingNotification = false;
+    $('test-notification').disabled = false;
+  }
 };
 
 function checkReminders() {
@@ -317,6 +404,10 @@ function checkReminders() {
     const urgent = 'urgent|' + task.id;
     if (task.urgent && task.imported === day && !state.seen.includes(urgent)) {
       due.push({key:urgent,text:'重要通知 · ' + task.title});
+    }
+    const byDate = dateOnlyReminder(task,now,state.settings.review);
+    if (byDate && !state.seen.includes(byDate.key)) {
+      due.push({key:byDate.key,text:byDate.label + ' · ' + task.title + '（请核对具体时间）'});
     }
     if (!task.day || !task.time) continue;
     const target = dateTime(task.day,task.time).getTime();
@@ -352,8 +443,8 @@ $('reminder-tasks').onclick = () => {
   render();
 };
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready)
-    .then(ready => { registration = ready; checkReminders(); }).catch(() => {});
+  workerReady = navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready)
+    .then(ready => { registration = ready; checkReminders(); return ready; }).catch(() => null);
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { render(); checkReminders(); }
@@ -361,5 +452,6 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('focus',checkReminders);
 setInterval(checkReminders,30000);
 if (location.hash === '#tasks') selectTab('tasks');
+recoverImportedExams();
 render();
 checkReminders();
