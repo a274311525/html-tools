@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "AI 家长群助手",
+  "short_name": "家长群助手",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#163c35",
+  "background_color": "#f1f6f3",
+  "icons": [
+    {"src":"icon-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"icon-512.png","type":"image/png","sizes":"512x512"}
+  ]
+}
