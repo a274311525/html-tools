@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#163c35">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>AI 家长群助手</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header class="masthead">
+  <div class="wrap">
+    <p id="today" class="date"></p>
+    <h1>AI 家长群助手</h1>
+    <div class="hero-row">
+      <p id="overview">把老师通知整理成待办。</p>
+      <button id="open-import" class="primary">导入通知</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section id="daily" aria-labelledby="daily-title">
+    <div class="section-head"><h2 id="daily-title">今日简报</h2><button id="demo" class="quiet">载入演示</button></div>
+    <div id="brief"></div>
+  </section>
+  <section id="tasks" aria-labelledby="tasks-title" hidden>
+    <div class="section-head"><h2 id="tasks-title">待办清单</h2>
+      <label class="filter">筛选 <select id="task-filter"><option value="active">待完成</option><option value="done">已完成</option><option value="all">全部</option></select></label>
+    </div>
+    <div id="task-list"></div>
+  </section>
+  <section id="history" aria-labelledby="history-title" hidden>
+    <div class="section-head"><h2 id="history-title">导入记录</h2></div>
+    <div id="history-list"></div>
+  </section>
+  <section id="settings" aria-labelledby="settings-title" hidden>
+    <div class="section-head"><h2 id="settings-title">提醒设置</h2></div>
+    <div class="card settings-card">
+      <label class="setting"><span>网页内提醒</span><input type="checkbox" id="alerts"></label>
+      <label class="setting"><span>截止前提醒</span><select id="lead"><option value="15">15 分钟</option><option value="60">1 小时</option><option value="180">3 小时</option><option value="1440">1 天</option></select></label>
+      <label class="setting"><span>每天回顾未完成事项</span><input type="time" id="review"></label>
+    </div>
+    <div class="card settings-card">
+      <h3>手机系统通知</h3>
+      <p>可到系统通知栏测试。当前在网页运行时提醒，关闭网页后的后台推送尚未接通。</p>
+      <button type="button" id="test-notification" class="secondary">授权并测试</button>
+      <p id="system-status" role="status"></p>
+    </div>
+    <div class="card settings-card">
+      <h3>微信通知</h3><p>待接入具备消息权限的微信渠道。</p>
+    </div>
+    <div class="card settings-card">
+      <h3>本机数据</h3>
+      <p>记录保存在当前浏览器。换设备或清除浏览器数据后，记录无法同步。</p>
+      <button id="clear-data" class="quiet danger">清空导入记录和待办</button>
+    </div>
+  </section>
+</main>
+<nav class="tabs" aria-label="主导航">
+  <button data-tab="daily" aria-current="page"><span>▤</span>简报</button>
+  <button data-tab="tasks"><span>✓</span>待办</button>
+  <button data-tab="history"><span>◷</span>记录</button>
+  <button data-tab="settings"><span>⚙</span>设置</button>
+</nav>
+<dialog id="import-dialog">
+  <form id="import-form">
+    <div class="section-head"><h2>导入通知</h2><button type="button" class="quiet" data-close="import-dialog">关闭</button></div>
+    <label for="notice-text">粘贴群消息或核对识别结果</label>
+    <textarea id="notice-text" rows="7" maxlength="30000" placeholder="把老师发的作业、活动通知或物品提醒粘贴到这里"></textarea>
+    <label for="notice-files" class="upload">选择截图、老师发的图片或 TXT 文件</label>
+    <input id="notice-files" type="file" multiple accept="image/jpeg,image/png,image/webp,text/plain,.txt">
+    <label for="notice-date">通知日期</label><input id="notice-date" type="date" required>
+    <p class="hint">图片通过浏览器 OCR 识别，首次使用需联网下载识别组件。保存前可修改识别文字。</p>
+    <p id="import-status" role="status"></p>
+    <button type="submit" class="primary" id="submit-import">整理并保存</button>
+  </form>
+</dialog>
+<dialog id="edit-dialog">
+  <form id="edit-form">
+    <div class="section-head"><h2>编辑待办</h2><button type="button" class="quiet" data-close="edit-dialog">关闭</button></div>
+    <label for="edit-title">事项</label><textarea id="edit-title" rows="4" maxlength="500" required></textarea>
+    <label for="edit-deadline">截止日期</label><input id="edit-deadline" type="date">
+    <label for="edit-time">截止时间</label><input id="edit-time" type="time">
+    <p id="edit-status" role="status"></p>
+    <button type="submit" class="primary">保存修改</button>
+  </form>
+</dialog>
+<dialog id="reminder-dialog">
+  <div class="section-head"><h2>待办提醒</h2><button type="button" class="quiet" data-close="reminder-dialog">关闭</button></div>
+  <p id="reminder-content"></p>
+  <button id="reminder-tasks" class="primary">查看待办</button>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>
