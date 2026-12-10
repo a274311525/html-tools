@@ -19,5 +19,12 @@
     "crons": [
       "*/5 * * * *"
     ]
-  }
+  },
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "family-os-api.a274311525.cc.cd",
+      "custom_domain": true
+    }
+  ]
 }

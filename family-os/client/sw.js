@@ -1,5 +1,5 @@
 const base=new URL(self.registration.scope);
-const cacheName="family-os-shell-v3:"+base.pathname;
+const cacheName="family-os-shell-v4:"+base.pathname;
 const shell=["./","app.js","style.css","manifest.webmanifest","icon-192.png","icon-512.png"].map(p=>new URL(p,base).pathname);
 self.addEventListener("install",event=>event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(shell)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith("family-os-shell-")&&key.endsWith(":"+base.pathname)&&key!==cacheName).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));

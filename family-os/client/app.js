@@ -1,16 +1,23 @@
 "use strict";
 
 const split=location.origin==="https://a274311525.github.io";
-const apiRoot=split?"https://family-os.a498849412.workers.dev/api/":"/api/";
+const apiRoot=split?"https://family-os-api.a274311525.cc.cd/api/":"/api/";
 const appRoot=new URL("./",location.href);
 const sessionKey="family-os:browser-session:v1";
 let sessionToken="",authMode="login";
 if(split){try{sessionToken=sessionStorage.getItem(sessionKey)||"";}catch{}}
 function setSession(token){sessionToken=token||"";try{if(sessionToken)sessionStorage.setItem(sessionKey,sessionToken);else sessionStorage.removeItem(sessionKey);}catch{}}
+async function networkFetch(url,options){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),15000);
+  try{return await fetch(url,{...options,signal:controller.signal});}
+  catch(e){throw Error(e?.name==="AbortError"?"连接服务器超时，请检查网络后重试":"无法连接家庭服务器，请检查网络后重试");}
+  finally{clearTimeout(timer);}
+}
 async function browserAccount(mode,values={}){
   const headers={"content-type":"application/x-www-form-urlencoded"};
   if(sessionToken)headers.authorization="Bearer "+sessionToken;
-  const r=await fetch(apiRoot+"browser/"+mode,{method:"POST",headers,body:new URLSearchParams(values),credentials:"omit",cache:"no-store"});
+  const r=await networkFetch(apiRoot+"browser/"+mode,{method:"POST",headers,body:new URLSearchParams(values),credentials:"omit",cache:"no-store"});
   const data=await r.json();
   if(!r.ok)throw Error(data.error||"账号操作失败");
   return data;
@@ -77,7 +84,7 @@ async function api(path,body) {
   const headers={};
   if(body!==undefined)headers["content-type"]="application/json";
   if(split&&sessionToken)headers.authorization="Bearer "+sessionToken;
-  const response=await fetch(apiRoot+path,{method:body===undefined?"GET":"POST",headers,body:body===undefined?undefined:JSON.stringify(body),credentials:split?"omit":"same-origin",cache:"no-store"});
+  const response=await networkFetch(apiRoot+path,{method:body===undefined?"GET":"POST",headers,body:body===undefined?undefined:JSON.stringify(body),credentials:split?"omit":"same-origin",cache:"no-store"});
   let output;
   try {output=await response.json();} catch {throw new Error("站点暂未连接，请稍后刷新");}
   if(!response.ok)throw new Error(output.error||"请求失败，请重试");
@@ -192,7 +199,7 @@ function show() {
   for(const btn of nav.querySelectorAll("button")) {
     if(btn.dataset.tab===tab)btn.setAttribute("aria-current","page");else btn.removeAttribute("aria-current");
   }
-  app.innerHTML=setupError&&!model.signedIn?'<p class="empty">'+esc(setupError)+'</p>'+button("重试","reload"):
+  app.innerHTML=setupError&&!model.signedIn?'<section class="stack"><p class="empty">'+esc(setupError)+'</p>'+button("重试","reload")+(split?'<a class="button ghost" href="https://family-os-api.a274311525.cc.cd/api/health" target="_blank" rel="noopener noreferrer">检查服务器连接</a>':'')+'</section>': 
     !model.signedIn?welcome():!model.family?onboarding():({today,tasks,wishes,family})[tab]();
 }
 function formRow(row={}) {
