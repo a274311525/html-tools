@@ -1,16 +1,17 @@
-# 我的小家 Family OS — 独立版
+# 我的小家 Family OS
 
-这是从原 Sites 版完整迁移的手机端 PWA 源码。保留原界面、家庭成员、事项、心愿、空闲时间、备份、提醒功能。独立账号及家庭数据使用 D1；不需要 ChatGPT 登录或 Sites 接口。
+- 手机端正式入口：https://a274311525.github.io/html-tools/family-os/
+- Cloudflare 后端及备用入口：https://family-os.a498849412.workers.dev
 
-## 当前验证
-`node tests/integration.mjs`（Node 22.13+）：内存 SQLite 模拟 D1，覆盖注册、六位密码、邀请码、加入家庭、双账号共享事项、认领、跨家庭隔离、伪造身份拒绝、登录退出及健康接口。真实 Cloudflare、手机推送、国内微信访问仍需实测。
+GitHub Pages 托管前端，Cloudflare Workers + D1 处理独立账号、家庭同步、事项及 Web Push 提醒。原有账号和数据库保持不变。浏览器跨域接口只允许 GitHub Pages 来源，GitHub 页面使用 12 小时会话令牌而不依赖第三方 Cookie；Cloudflare 备用站继续使用原有同源 Cookie。不同来源的推送授权相互独立，须在新入口重新授权。
 
-## 部署
-1. 在已授权的 Cloudflare 账号创建独立 D1 数据库，将 ID 写入 wrangler.json。
-2. npm ci；应用 drizzle 目录中的两份数据库迁移。
-3. 通过运行时密钥设置 AUTH_PEPPER（32位以上随机字符串），VAPID_PUBLIC_KEY、VAPID_PRIVATE_KEY（P-256 私钥 JWK JSON）及 VAPID_SUBJECT。不要提交任何私钥或用户数据。
-4. npm run deploy；部署独立 Worker 及静态页面；Cron 每5分钟检查到期提醒。
-5. 真实设备验证后再停用原站。原 Sites 的账号和浏览器订阅不可直接复制，家庭成员需重新注册并加入，旧站事项通过 JSON 导出、在新家庭导入。原成员指派需重新设置。
+## 源码和发布
+- client/：共享前端源文件，根目录同名文件是 GitHub Pages 发布副本。
+- worker/：业务及身份认证后端。
+- drizzle/：数据库迁移。
+- tests/integration.mjs：同源与跨域集成测试（内存 SQLite 模拟 D1）。
+- scripts/sync-pages.mjs：更新前端后运行，保证两份静态资源一致。
+- wrangler.json：Cloudflare 现有 D1 和定时任务配置。密钥仅存放在 Cloudflare，不提交到 GitHub。
+- 更新：运行 node tests/integration.mjs、node scripts/sync-pages.mjs 后提交 GitHub；通过 Wrangler 部署后端。不要重建数据库或重新生成现有密钥。
 
-GitHub Pages 仅托管静态内容，不能执行本后端。使用 Cloudflare 免费额度并不保证国内可达，微信及部分浏览器不支持 Web Push；网页内提醒仍保留。
-
+当前提醒任务每五分钟检查一次。手机后台推送取决于浏览器、系统授权和网络；微信及国内网络须实际验证。

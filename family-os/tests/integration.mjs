@@ -48,3 +48,32 @@ const logout=await req("/account/logout",{method:"POST",cookie:a});assert.equal(
 assert.equal((await req("/api/health")).status,200);
 console.log("PASS: register, 6-character passwords, invitation preservation, family join, shared task, claim, cross-family isolation, spoof rejection, wrong password, login, logout, health");
 
+
+const pages="https://a274311525.github.io";
+const other="https://not-allowed.example";
+async function cross(path,{method="GET",token="",form,json,site=pages,spoof="",cookie="",preflight=false}={}){
+  const headers=new Headers({origin:site});
+  if(token)headers.set("authorization","Bearer "+token);
+  if(spoof)headers.set("oai-authenticated-user-id",spoof);
+  if(cookie)headers.set("cookie",cookie);
+  if(preflight){headers.set("access-control-request-method","POST");headers.set("access-control-request-headers","authorization,content-type");}
+  let body;
+  if(form){headers.set("content-type","application/x-www-form-urlencoded");body=new URLSearchParams(form).toString();}
+  if(json){headers.set("content-type","application/json");body=JSON.stringify(json);}
+  return app.fetch(new Request(origin+path,{method,headers,body}),env);
+}
+let cr=await cross("/api/state",{method:"OPTIONS",preflight:true});assert.equal(cr.status,204);assert.equal(cr.headers.get("access-control-allow-origin"),pages);
+cr=await cross("/api/state",{site:other});assert.equal(cr.status,403);assert.equal(cr.headers.get("access-control-allow-origin"),null);
+cr=await cross("/api/browser/login",{method:"POST",form:{username:"test-member",password:"123456"}});assert.equal(cr.status,200);assert.equal(cr.headers.get("access-control-allow-origin"),pages);assert.equal(cr.headers.get("set-cookie"),null);const {token}=await cr.json();assert.equal(token.length,43);
+cr=await cross("/api/state",{token});assert.equal((await cr.json()).entries[0].id,entry.id);
+cr=await cross("/api/state",{cookie:b,spoof:state.me.user_id});assert.equal((await cr.json()).signedIn,false);
+cr=await cross("/api/entries",{method:"POST",token,json:{kind:"task",title:"GitHub task",at:Date.now()+3600000}});assert.equal(cr.status,201);
+cr=await req("/api/state",{cookie:b});assert.equal((await cr.json()).entries.length,2);
+cr=await cross("/api/browser/logout",{method:"POST",token,form:{}});assert.equal(cr.status,200);
+cr=await cross("/api/state",{token});assert.equal((await cr.json()).signedIn,false);
+cr=await cross("/api/browser/register",{method:"POST",form:{username:"pages-account",password:"654321"}});assert.equal(cr.status,200);const t2=(await cr.json()).token;
+cr=await cross("/api/family/join",{method:"POST",token:t2,json:{invite,display:"Pages"}});assert.equal(cr.status,201);
+cr=await cross("/api/state",{token:t2});assert.equal((await cr.json()).members.length,3);
+cr=await cross("/api/reminders/dispatch",{method:"POST",token:t2,json:{}});assert.equal(cr.status,404);
+console.log("PASS: CORS preflight, denied origins, existing account cross-origin login, shared data, cross-origin create, cookie and identity spoof rejection, logout revocation, registration, family join, protected dispatcher");
+

@@ -1,5 +1,20 @@
 "use strict";
 
+const split=location.origin==="https://a274311525.github.io";
+const apiRoot=split?"https://family-os.a498849412.workers.dev/api/":"/api/";
+const appRoot=new URL("./",location.href);
+const sessionKey="family-os:browser-session:v1";
+let sessionToken="",authMode="login";
+if(split){try{sessionToken=sessionStorage.getItem(sessionKey)||"";}catch{}}
+function setSession(token){sessionToken=token||"";try{if(sessionToken)sessionStorage.setItem(sessionKey,sessionToken);else sessionStorage.removeItem(sessionKey);}catch{}}
+async function browserAccount(mode,values={}){
+  const headers={"content-type":"application/x-www-form-urlencoded"};
+  if(sessionToken)headers.authorization="Bearer "+sessionToken;
+  const r=await fetch(apiRoot+"browser/"+mode,{method:"POST",headers,body:new URLSearchParams(values),credentials:"omit",cache:"no-store"});
+  const data=await r.json();
+  if(!r.ok)throw Error(data.error||"账号操作失败");
+  return data;
+}
 const app=document.querySelector("#app");
 const nav=document.querySelector("#nav");
 const edit=document.querySelector("#editor");
@@ -59,7 +74,10 @@ function nextDate(n) {
   return new Date(Date.parse(current+"T12:00:00Z")+n*day).toISOString().slice(0,10);
 }
 async function api(path,body) {
-  const response=await fetch("/api/"+path,body===undefined?{}:{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  const headers={};
+  if(body!==undefined)headers["content-type"]="application/json";
+  if(split&&sessionToken)headers.authorization="Bearer "+sessionToken;
+  const response=await fetch(apiRoot+path,{method:body===undefined?"GET":"POST",headers,body:body===undefined?undefined:JSON.stringify(body),credentials:split?"omit":"same-origin",cache:"no-store"});
   let output;
   try {output=await response.json();} catch {throw new Error("站点暂未连接，请稍后刷新");}
   if(!response.ok)throw new Error(output.error||"请求失败，请重试");
@@ -70,7 +88,11 @@ async function refresh(render=true) {
   refreshBusy=true;
   try {
     const previous=model;
-    model=await api("state");
+    const oldToken=sessionToken;
+    const nextModel=await api("state");
+    if(split&&oldToken!==sessionToken)return;
+    model=nextModel;
+    if(split&&!model.signedIn&&sessionToken)setSession("");
     setupError="";
     if(render && (JSON.stringify(previous)!==JSON.stringify(model) || !app.dataset.ready))show();
     if(model.family)checkReminders();
@@ -146,9 +168,13 @@ function family() {
     (model.pushKey?'<div class="actions">'+button("开启手机通知","push")+button("发送测试通知","testPush")+button("关闭本机推送","clearPush","", "outline")+'</div>':'<p class="small">当前可使用网页内提醒。</p>')+
     '</div><div class="white stack"><h2>数据与账号</h2><p class="small">家庭时区 · '+esc(model.family.timezone)+'</p><div class="actions">'+
     button("导出 JSON","export")+button("导入备份","import")+
-    '<a class="button ghost" href="/account/logout" target="_top">退出登录</a></div><input id="backup" type="file" accept=".json,application/json" hidden></div></section>';
+    (split?button("退出登录","logout"):'<a class="button ghost" href="/account/logout" target="_top">退出登录</a>')+'</div><input id="backup" type="file" accept=".json,application/json" hidden></div></section>';
 }
 function welcome() {
+  if(split){
+    const register=authMode==="register";
+    return '<section class="stack"><div class="hero"><p>FAMILY OS</p><h1>家里的事，<br>一起安排。</h1><p>和家人共享待办、心愿、空闲时间和到期提醒。</p></div><form id="auth-form" class="white stack"><h2>'+(register?"创建账号":"登录我的小家")+'</h2><label>账号<input name="username" autocomplete="username" required minlength="3" maxlength="40"></label><label>密码<input name="password" type="password" autocomplete="'+(register?"new-password":"current-password")+'" required minlength="6" maxlength="128"></label><button type="submit">'+(register?"注册":"登录")+'</button>'+button(register?"已有账号，登录":"没有账号，注册","auth-switch")+'<p role="alert" class="inline-error"></p></form></section>';
+  }
   return '<section class="hero"><p>FAMILY OS</p><h1>家里的事，<br>一起安排。</h1><p>和家人共享待办、心愿、空闲时间和到期提醒。</p><a class="button" target="_top" href="/account/login">登录或注册</a></section>';
 }
 function onboarding() {
@@ -157,7 +183,7 @@ function onboarding() {
   return '<section class="stack"><h1>设置你的小家</h1><div class="actions">'+button("创建家庭","switch",'data-mode="create"',create?"":"ghost")+
     button("加入家庭","switch",'data-mode="join"',create?"ghost":"")+'</div><form id="onboarding" class="white stack"><label>你的称呼<input name="display" maxlength="32" required placeholder="例如 妈妈"></label>'+
     (create?'<label>家庭名<input name="name" maxlength="48" required placeholder="例如 我们的小家"></label>':'<label>邀请码<input name="invite" value="'+esc(preset)+'" required autocomplete="off"></label>')+
-    '<button type="submit">'+(create?"创建家庭":"加入家庭")+'</button><p role="alert" class="inline-error"></p></form></section>';
+    '<button type="submit">'+(create?"创建家庭":"加入家庭")+'</button><p role="alert" class="inline-error"></p></form>'+(split?button("退出登录","logout"):"")+'</section>';
 }
 function show() {
   app.dataset.ready="1";
@@ -297,6 +323,8 @@ document.addEventListener("click",event=>{
   event.preventDefault();
   const row=model.entries?.find(entry=>entry.id===el.dataset.id);
   busy(el,async()=>{
+    if(action==="auth-switch"){authMode=authMode==="login"?"register":"login";show();return;}
+    if(action==="logout"){await browserAccount("logout");setSession("");model={};invite="";tab="today";show();await refresh();return;}
     if(action==="reload"){app.removeAttribute("data-ready");await refresh();return;}
     if(action==="switch"){groupMode=el.dataset.mode;show();return;}
     if(action==="close"){edit.close();return;}
@@ -325,7 +353,7 @@ document.addEventListener("click",event=>{
       invite=(await api("family/invite",{})).invite;show();
     }
     if(action==="share"){
-      await navigator.clipboard.writeText(location.origin+"/?invite="+encodeURIComponent(invite)+"\n邀请码："+invite);
+      await navigator.clipboard.writeText(appRoot.href+"?invite="+encodeURIComponent(invite)+"\n邀请码："+invite);
       notify("邀请已复制");
     }
     if(["push","testPush","clearPush"].includes(action))await push(action);
@@ -343,6 +371,15 @@ document.addEventListener("submit",event=>{
   const error=form.querySelector(".inline-error");
   if(error)error.textContent="";
   busy(form.querySelector('button[type="submit"]'),async()=>{
+    if(form.id==="auth-form"){
+      const result=await browserAccount(authMode,values);
+      setSession(result.token);
+      // Reload only the GitHub page so all refreshes use the new session.
+      model={}; app.removeAttribute("data-ready");
+      if(refreshBusy){location.reload();return;}
+      await refresh();
+      return;
+    }
     if(form.id==="onboarding"){
       const response=await api("family/"+groupMode,{...values,timezone:zone()});
       invite=response.invite||"";
@@ -377,12 +414,14 @@ window.addEventListener("online",()=>refresh());
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
 if(new URLSearchParams(location.search).has("invite")){
   groupMode="join";
+  if(!split){
   const link=()=>document.querySelector('a[href^="/account/login"]');
   new MutationObserver(()=>{
     const anchor=link();
     if(anchor){const invite=new URLSearchParams(location.search).get("invite");const href="/account/login?invite="+encodeURIComponent(invite);if(anchor.getAttribute("href")!==href)anchor.setAttribute("href",href);}
   }).observe(app,{childList:true});
+  }
 }
-if("serviceWorker" in navigator)readySW=navigator.serviceWorker.register("/sw.js").then(()=>navigator.serviceWorker.ready).catch(()=>null);
+if("serviceWorker" in navigator)readySW=navigator.serviceWorker.register("./sw.js").then(()=>navigator.serviceWorker.ready).catch(()=>null);
 setInterval(()=>{if(!document.hidden&&!edit.open)refresh();},15000);
 refresh();

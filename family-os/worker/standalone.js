@@ -6,6 +6,17 @@ const random = n => b64(crypto.getRandomValues(new Uint8Array(n)));
 const hash = async s => b64(await crypto.subtle.digest("SHA-256",enc.encode(s)));
 const cookieName = "__Host-family_session";
 const ttl = 30*86400;
+const browserTtl = 12*3600;
+const pagesOrigin = "https://a274311525.github.io";
+const browserJson = (data,status=200) => Response.json(data,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});
+const cors = response => {
+  const h=new Headers(response.headers);
+  h.set("access-control-allow-origin",pagesOrigin);
+  h.set("vary","Origin");
+  h.set("cache-control","no-store");
+  return new Response(response.body,{status:response.status,headers:h});
+};
+const bearer = req => /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.get("authorization")||"")?.[1]||"";
 const q = (env,sql,...args) => env.DB.prepare(sql).bind(...args);
 const cookie = (token,maxAge=ttl) => cookieName+"="+token+"; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age="+maxAge;
 const readToken = req => (req.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(cookieName+"="))?.split("=")[1] || "";
@@ -24,8 +35,7 @@ async function passwordHash(password,salt,env){
   return b64(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:enc.encode(salt),iterations:100000},key,256));
 }
 const eq=(a,b)=>{if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
-async function userFor(req,env){
-  const token=readToken(req);
+async function userFor(req,env,token=readToken(req)){
   if(!/^[A-Za-z0-9_-]{43}$/.test(token))return null;
   const row=await q(env,"SELECT user_id FROM auth_sessions WHERE token_hash=? AND expires_at>?",await hash(token),Date.now()).first();
   return row?.user_id||null;
@@ -38,48 +48,72 @@ async function allowed(env,key,max){
 function redirect(token,maxAge=ttl,invite=""){
   return new Response(null,{status:303,headers:{...headers,"location":invite?"/?invite="+encodeURIComponent(invite):"/","set-cookie":cookie(token,maxAge)}});
 }
-async function account(req,env,url,mode){
+async function account(req,env,url,mode,browser=false){
+  const reply=(message,status)=>browser?browserJson({error:message},status):page(mode,message,status,invite);
   const rawInvite=url.searchParams.get("invite")||"";
   const invite=/^[A-Za-z0-9_-]{24}$/.test(rawInvite)?rawInvite:"";
-  if(req.method==="GET")return page(mode,"",200,invite);
+  if(req.method==="GET")return browser?browserJson({error:"请使用 POST"},405):page(mode,"",200,invite);
   if(req.method!=="POST")return new Response("Method not allowed",{status:405});
-  if(req.headers.get("origin")!==url.origin)return page(mode,"请从本站提交",403,invite);
+  if(req.headers.get("origin")!==(browser?pagesOrigin:url.origin))return reply("请从本站提交",403);
   if(mode==="logout"){
-    const token=readToken(req);
+    const token=browser?bearer(req):readToken(req);
     if(token)await q(env,"DELETE FROM auth_sessions WHERE token_hash=?",await hash(token)).run();
-    return redirect("",0);
+    return browser?browserJson({ok:true}):redirect("",0);
   }
-  if(typeof env.AUTH_PEPPER!=="string"||env.AUTH_PEPPER.length<32)return page(mode,"账号服务尚未完成配置",503,invite);
-  if(!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded"))return page(mode,"请求格式错误",415,invite);
-  if(Number(req.headers.get("content-length"))>8192)return page(mode,"请求过大",413,invite);
+  if(typeof env.AUTH_PEPPER!=="string"||env.AUTH_PEPPER.length<32)return reply("账号服务尚未完成配置",503);
+  if(!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded"))return reply("请求格式错误",415);
+  if(Number(req.headers.get("content-length"))>8192)return reply("请求过大",413);
   const raw=await req.text();
-  if(raw.length>8192)return page(mode,"请求过大",413,invite);
+  if(raw.length>8192)return reply("请求过大",413);
   const form=new URLSearchParams(raw);
   const username=(form.get("username")||"").trim().normalize("NFKC").toLowerCase(),password=form.get("password")||"";
-  if(!/^[\p{L}\p{N}_.-]{3,40}$/u.test(username)||password.length<6||password.length>128)return page(mode,"账号需3–40位字母、数字或 . _ -；密码至少6位",400,invite);
+  if(!/^[\p{L}\p{N}_.-]{3,40}$/u.test(username)||password.length<6||password.length>128)return reply("账号需3–40位字母、数字或 . _ -；密码至少6位",400);
   const ip=req.headers.get("cf-connecting-ip")||"local";
-  if(!await allowed(env,"ip:"+ip,50)||!await allowed(env,"account:"+username,10))return page(mode,"尝试次数过多，请稍后重试",429,invite);
+  if(!await allowed(env,"ip:"+ip,50)||!await allowed(env,"account:"+username,10))return reply("尝试次数过多，请稍后重试",429);
   let row=await q(env,"SELECT id,salt,password_hash FROM auth_users WHERE username=?",username).first();
   if(mode==="register"){
-    if(row)return page(mode,"账号不可用",409,invite);
+    if(row)return reply("账号不可用",409);
     const salt=random(16), id=crypto.randomUUID();
     const digest=await passwordHash(password,salt,env);
     const inserted=await q(env,"INSERT OR IGNORE INTO auth_users(id,username,salt,password_hash,created_at) VALUES (?,?,?,?,?)",id,username,salt,digest,Date.now()).run();
-    if(!inserted.meta.changes)return page(mode,"账号不可用",409,invite);
+    if(!inserted.meta.changes)return reply("账号不可用",409);
     row={id};
   }else{
     const digest=await passwordHash(password,row?.salt||"unused-random-salt",env);
-    if(!row||!eq(digest,row.password_hash))return page(mode,"账号或密码错误",401,invite);
+    if(!row||!eq(digest,row.password_hash))return reply("账号或密码错误",401);
   }
   const token=random(32);
-  await q(env,"INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES (?,?,?)",await hash(token),row.id,Date.now()+ttl*1000).run();
-  return redirect(token,ttl,invite);
+  await q(env,"INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES (?,?,?)",await hash(token),row.id,Date.now()+(browser?browserTtl:ttl)*1000).run();
+  return browser?browserJson({token,expiresIn:browserTtl}):redirect(token,ttl,invite);
 }
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
     try{
       const path=url.pathname;
+      const cross=req.headers.get("origin")===pagesOrigin;
+      if(path.startsWith("/api/") && req.headers.has("origin") && req.headers.get("origin")!==url.origin && !cross)
+        return browserJson({error:"不允许的来源"},403);
+      if(cross && path.startsWith("/api/")){
+        if(req.method==="OPTIONS"){
+          const method=req.headers.get("access-control-request-method");
+          const requested=(req.headers.get("access-control-request-headers")||"").toLowerCase().split(",").map(x=>x.trim()).filter(Boolean);
+          if(!["GET","POST"].includes(method)||requested.some(x=>!["authorization","content-type"].includes(x)))return cors(browserJson({error:"不允许的请求"},403));
+          return cors(new Response(null,{status:204,headers:{"access-control-allow-methods":"GET, POST, OPTIONS","access-control-allow-headers":"Authorization, Content-Type","access-control-max-age":"600"}}));
+        }
+        const mode=/^\/api\/browser\/(login|register|logout)$/.exec(path)?.[1];
+        if(mode)return cors(await account(req,env,url,mode,true));
+        if(path.startsWith("/api/browser/")||path==="/api/reminders/dispatch")return cors(browserJson({error:"找不到接口"},404));
+        const h=new Headers(req.headers);
+        h.delete("oai-authenticated-user-id");
+        h.delete("cookie");
+        h.delete("authorization");
+        const user=await userFor(req,env,bearer(req));
+        if(user)h.set("oai-authenticated-user-id",user);
+        h.set("origin",url.origin);
+        return cors(await original.fetch(new Request(req,{headers:h}),env));
+      }
+      if(path.startsWith("/api/browser/"))return browserJson({error:"请从 GitHub 页面使用"},403);
       const aliases={"/signin-with-chatgpt":"login","/signout-with-chatgpt":"logout","/account/login":"login","/account/register":"register","/account/logout":"logout"};
       if(aliases[path])return await account(req,env,url,aliases[path]);
       if(path.startsWith("/api/")){
@@ -94,7 +128,7 @@ export default {
       h.set("x-content-type-options","nosniff");h.set("referrer-policy","same-origin");
       h.set("content-security-policy","default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; object-src 'none'");
       return new Response(response.body,{status:response.status,headers:h});
-    }catch(e){console.error("Standalone request failed",e.name);return new Response("服务暂时不可用",{status:503,headers});}
+    }catch(e){console.error("Standalone request failed",e.name);const r=browserJson({error:"服务暂时不可用"},503);return req.headers.get("origin")===pagesOrigin?cors(r):r;}
   },
   async scheduled(event,env){
     await q(env,"DELETE FROM auth_sessions WHERE expires_at<=?",Date.now()).run();

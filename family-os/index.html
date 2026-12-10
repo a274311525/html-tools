@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://family-os.a498849412.workers.dev; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#f7f7f0">
+<meta name="description" content="与家人一起安排日常事务、愿望和空闲时间。">
+<title>我的小家 Family OS</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css">
+<script src="./app.js" defer></script>
+</head>
+<body>
+<header class="top"><a class="brand" href="./"><img width="38" height="38" src="./icon-192.png" alt="">我的小家</a><span id="top-label">Family OS</span></header>
+<main id="app" tabindex="-1"><p class="empty">正在连接小家…</p></main>
+<nav id="nav" hidden aria-label="主导航">
+<button data-tab="today"><span aria-hidden="true">◉</span>今日</button>
+<button data-tab="tasks"><span aria-hidden="true">☷</span>事项</button>
+<button data-tab="wishes"><span aria-hidden="true">♡</span>心愿</button>
+<button data-tab="family"><span aria-hidden="true">⌂</span>家庭</button>
+</nav>
+<dialog id="editor"></dialog>
+<dialog id="notice"></dialog>
+<p id="toast" role="status" hidden></p>
+</body>
+</html>
