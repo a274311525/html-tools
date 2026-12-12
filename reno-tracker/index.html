@@ -8,8 +8,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="format-detection" content="telephone=no">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon.svg">
 <title>装修开支记录与统计系统</title>
 <style>
   :root{
@@ -1791,8 +1789,26 @@ renderAll();
 })();
 
 // ===== PWA Service Worker 注册（离线可用）=====
-if('serviceWorker' in navigator){
-  window.addEventListener('load',function(){ navigator.serviceWorker.register('./sw.js').catch(function(){}); });
+// Retire only this tool's old PWA registration/cache; never clear ledger storage.
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  (async function(){
+    const scope=new URL('./',location.href).href;
+    const script=new URL('sw.js',scope).href;
+    const regs=await navigator.serviceWorker.getRegistrations();
+    for(const reg of regs){
+      if(reg.scope===scope && [reg.active,reg.waiting,reg.installing].some(w=>w && w.scriptURL===script)){
+        await reg.unregister();
+      }
+    }
+    if('caches' in window){
+      await caches.delete('reno-v2:'+scope);
+      if(await caches.has('reno-v1')){
+        const legacy=await caches.open('reno-v1');
+        await Promise.all(['./','./index.html','./manifest.webmanifest','./icon.svg'].map(x=>legacy.delete(new URL(x,scope).href)));
+        if(!(await legacy.keys()).length)await caches.delete('reno-v1');
+      }
+    }
+  })().catch(function(){});
 }
 </script>
 </body>
